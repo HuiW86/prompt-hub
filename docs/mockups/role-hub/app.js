@@ -165,7 +165,7 @@
     const before = JSON.parse(dataRaw());
     mutate();
     const res = persist();
-    if (res === "ok") { render(); return null; }
+    if (res === "ok") { dataVersion++; dropStaleUndo(); render(); return null; }
     S.data = before.data; S.decisions = before.decisions;
     render();
     return PERSIST_ERR[res];
@@ -223,14 +223,25 @@
   const dotFor = (x) => `<span class="dot ${x.enable === "已启用" ? "on" : x.enable === "待过滤" ? "pending" : "off"}" title="${esc(x.enable)}"></span>`;
 
   // ---------- toast with optional undo ----------
+  // An undo is only offered while nothing else has been saved since: it restores a
+  // "before" picture, and replaying that after a later save would silently drop it.
   let toastTimer = null;
+  let dataVersion = 0;
   function toast(msg, undo) {
     const el = $("#toast");
     el.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button class="btn" data-action="undo">撤销</button>' : ""}`;
-    el._undo = undo || null;
+    el._undo = undo ? { fn: undo, version: dataVersion } : null;
     el.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("show"), undo ? 5000 : 1800);
+  }
+
+  function dropStaleUndo() {
+    const el = $("#toast");
+    if (el._undo && el._undo.version !== dataVersion) {
+      el._undo = null;
+      el.querySelector('[data-action="undo"]')?.remove();
+    }
   }
 
   async function copyText(text) {
@@ -317,6 +328,7 @@
   // ---------- render: role page ----------
   function renderRole() {
     const r = role(S.ui.roleId) || D().roles[0];
+    if (r && r.id !== S.ui.roleId) S.ui.roleId = r.id; // keep later actions (新建、关联) pointed at the role on screen
     if (!r) return '<div class="page"><div class="empty"><strong>还没有角色</strong></div></div>';
     if (!visible(r)) {
       return `<div class="page"><div class="empty"><strong>「${esc(r.name)}」尚未启用</strong>当前只显示已启用项，点下方按钮可查看全部。
@@ -394,7 +406,7 @@
           <span class="uses" title="使用次数">用过 ${p.uses || 0} 次</span>
           ${shared > 1 ? `<span title="多角色复用">${shared} 个角色在用</span>` : ""}
           ${p.coupled ? '<span class="chip warn" title="正文里写死了具体模型或工具名，换工具前需先改成通用写法">绑了模型名</span>' : ""}
-          ${p.enable !== "已启用" ? enableChip(p, true, "prompt") : ""}
+          ${p.enable !== "已启用" || canEdit() ? enableChip(p, true, "prompt") : ""}
         </div>
         ${open ? `<div class="body">${esc(p.body)}</div>` : ""}
       </div>
@@ -913,7 +925,12 @@
     },
     close: closeOverlay,
     scrim: (el, ev) => { if (ev.target === el) closeOverlay(); },
-    undo: () => { const el = $("#toast"); const fn = el._undo; el._undo = null; el.classList.remove("show"); if (fn) fn(); },
+    undo: () => {
+      const el = $("#toast"); const u = el._undo; el._undo = null; el.classList.remove("show");
+      if (!u) return;
+      if (u.version !== dataVersion) { toast("之后又改过数据，这一步撤销不了"); return; }
+      u.fn();
+    },
   };
 
   document.addEventListener("click", (ev) => {

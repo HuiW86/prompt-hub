@@ -48,12 +48,13 @@
 W=$(mktemp -d) && (cd "$W" && pnpm add playwright-core@1.48.2) && cp checks/*.mjs "$W"/
 export CHROME_PATH=/path/to/chromium            # 不设则用 ~/.cache/ms-playwright 里的 chromium-1148
 node "$W/smoke.mjs"   "$PWD/index.html" "$W"    # 18 项主流程，截图存在 $W
-node "$W/regress.mjs" "$PWD/index.html"         # PR #55 审查挡下的 4 类问题
+node "$W/regress.mjs" "$PWD/index.html"         # PR #55 审查挡下的问题
 ```
 
-`regress.mjs` 守住的四类问题，改这一页时别再写回去：
+`regress.mjs` 守住的五类问题，改这一页时别再写回去：
 
 - 数据拼进 `innerHTML` 一律先过 `esc()`（Notion 里的标题是别人也能改的内容）。
 - 业务数据只经 `commit()` 写入；导航只写界面状态（`saveUi()`），不碰数据。
 - 弹窗里的 `<form>` 不允许原生提交，回车走弹窗的主按钮。
 - 保存失败要留住表单和输入并说明原因，不能先关窗再报成功。
+- 撤销只在「之后没再保存过」时有效：`toast(msg, undo)` 记下数据版本，之后任何一次 `commit()` 都会让旧的撤销按钮失效。

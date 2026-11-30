@@ -1,4 +1,4 @@
-// Regression checks for the four review blockers on PR #55.
+// Regression checks for the review blockers on PR #55 (rounds 1–2).
 import { chromium } from "playwright-core";
 import { homedir } from "node:os";
 
@@ -95,6 +95,39 @@ const openDecisionsAndPick = async (p, name, v) => {
   check("4 failure is shown", (await p.textContent("#role-err")).includes("没保存"));
   check("4 role not shown as created", (await p.locator(".nav-item", { hasText: "写入失败测试" }).count()) === 0);
   check("4 typed input kept", (await p.inputValue('#role-form input[name="name"]')) === "写入失败测试");
+  await p.close();
+}
+
+// 5. undo of an earlier step must not replay over a later save
+{
+  const p = await ctx.newPage(); watch(p);
+  await p.goto(url);
+  await p.click('[data-action="reset"]');                 // offers 撤销
+  await openDecisionsAndPick(p, "d4", "B");               // a later save
+  const undoLeft = await p.locator('#toast [data-action="undo"]').count();
+  if (undoLeft) await p.click('#toast [data-action="undo"]');
+  await p.reload();
+  await p.click('[data-action="open-decisions"]');
+  check("5 later choice survives", await p.isChecked('input[name="d4"][value="B"]'));
+  check("5 stale undo button removed", undoLeft === 0);
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => localStorage.clear());
+  await p.close();
+}
+
+// 6. after reset drops the role on screen, 新建 still targets a real role
+{
+  const p = await ctx.newPage(); watch(p);
+  await p.goto(url);
+  await openDecisionsAndPick(p, "d4", "B");
+  await p.click('[data-action="new-role"]');
+  await p.fill('#role-form input[name="name"]', "临时角色");
+  await p.click('[data-action="save-role"]');
+  await p.click('[data-action="reset"]');
+  await openDecisionsAndPick(p, "d4", "B");
+  await p.click('.toolbar [data-action="new-prompt"]');
+  check("6 new-prompt dialog opens after reset", await p.isVisible("#prompt-form"));
+  await p.evaluate(() => localStorage.clear());
   await p.close();
 }
 
