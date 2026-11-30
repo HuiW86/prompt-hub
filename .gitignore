@@ -50,3 +50,6 @@ pnpm-debug.log*
 # Local Codex mirror (not a source of truth; CLAUDE.md is)
 AGENTS.md
 .codex/
+
+# Issue #54 demo: personal Notion snapshot, local only
+docs/mockups/role-hub/data/notion-snapshot.js
