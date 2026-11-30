@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prompt Hub · 角色工作台 Demo（#54）</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">Prompt Hub</span>
+        <span class="brand-tag">Demo · #54</span>
+      </div>
+      <div class="topbar-mid">
+        <div class="seg" role="radiogroup" aria-label="按启用状态筛选">
+          <button class="seg-btn" data-action="enable-filter" data-value="all" role="radio">全部</button>
+          <button class="seg-btn" data-action="enable-filter" data-value="enabled" role="radio">只看已启用</button>
+        </div>
+        <span class="hidden-note" id="hidden-note"></span>
+      </div>
+      <div class="topbar-right">
+        <button class="btn ghost" data-action="open-palette" title="快取：搜索并复制（⌘K）">
+          快取 <kbd>⌘K</kbd>
+        </button>
+        <button class="btn" data-action="open-decisions" id="decisions-btn" title="打开 5 个待决问题，选完可复制贴回 Issue">待拍板 <span class="count">5</span></button>
+        <button class="btn ghost subtle" data-action="reset" title="清空本页试用改动，恢复初始数据">重置</button>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar" aria-label="导航">
+        <div class="seg seg-wide" role="tablist" aria-label="工作区">
+          <button class="seg-btn" role="tab" data-action="workspace" data-value="roles">角色工作台</button>
+          <button class="seg-btn" role="tab" data-action="workspace" data-value="resources">资源中心</button>
+        </div>
+        <div id="sidebar-body" class="sidebar-body"></div>
+      </aside>
+      <main id="main" class="main" tabindex="-1"></main>
+    </div>
+
+    <div id="overlay-root"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script src="data/notion-snapshot.js"></script>
+    <script src="data/legacy-skill-index.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
