@@ -10,7 +10,7 @@ related:
   - 030-website-library
   - 031-panorama-default-view
   - 033-skill-index
-  - 034-quick-view
+  - 034-quick-view-default
   - 02-constitution
   - 06-prd
 ---
@@ -85,10 +85,10 @@ related:
    - A3：资源的「权限边界」只是说明文字，不做任何权限校验。
 2. **导入文件**：`kind: "prompt-hub-role-hub-index"`、`version: 1`，一份文件含 `roles`、`skills`、`resources`、`capabilities`、`orgCommons` 五段。规则沿用 ADR-033 子决策 6：整体成功或整体不动；id 用 Notion 页面 id；空文件、重复 id、悬空引用、超长字段、未知类型一律整批拒绝。
 3. **新表**（`0019`，只加不改既有表）：`roles`、`role_links`（角色 → 提示词 / 技能 / 资源 / 核心能力，带顺序）、`resources` + `resource_usage`、`capabilities`、`org_common_groups` + `org_common_items`。提示词类链接存 `local_kind` + `local_id`；`local_id` 为空或指向的资产已删除时，界面显示「本机没有这条」，不可复制。
-4. **记数**：复制提示词仍写 `usage_records`，`source` 新增 `'role_hub'`（按 `0014` 的先例重建表并原样搬数据）；技能写 `skill_usage`；资源写 `resource_usage`。
+4. **记数**：复制提示词仍写 `usage_records`，`source` 新增 `'role_hub'`（按 `0014` 的先例重建表并原样搬数据）；中途口令不论从哪里复制都仍写 `live_cue`，漂移账口径不变；技能写 `skill_usage`；资源写 `resource_usage`。
 5. **技能并库（第 1 项）**：
    - 导入对文件里没有的技能**不再 DELETE**，改为 `status = 'retired'` 并让出常用位，`skill_usage` 保留。改的是 `repo-write/src/skills.rs:194-196`，加回归测试。
-   - 旧索引 31 条由 Claude 写进 Notion 新技能库，状态「待过滤」，新加一栏「旧索引 ID」。导入时按这一栏把旧行的 `skill_usage` 和常用位转到新 id，再把旧行标退役。
+   - 旧索引 31 条由 Claude 写进 Notion 新技能库，状态「待过滤」，新加一栏「旧索引 ID」。导入时按这一栏把旧行的 `skill_usage` 转到新 id，再把旧行标退役。旧行的常用位先记下：新条目还是「待过滤」时不占位，启用后再还给它；那个位子若已被用户另设，以用户后设的为准。
 6. **常用网站（第 2 项 + 第 4 项）**：一次性把本机网站录进 Notion 资源中心（类型「链接」，带「本地 ID」= 原网站 id，分组名照搬）；导入后核对每个本地 id 都已出现在资源里，才把网站工作区切成只读。`websites` 表这一版不删，保证旧备份还能还原；下个 schema 版本再议。**这一步不可逆**：录入前把清单给 HuiW86 过目。
 7. **明文密钥**：凭证类资源只存引用名。导入时对所有字段跑密钥特征检查（与 Demo 同一组规则，扩到 PEM 私钥、`ghp_` 等），命中整批拒绝并指出是哪条。SQLite 未加密，这道检查是唯一防线。
 8. **不进备份、不进废纸篓**：与技能索引同一口径——事实源在 Notion，重新导入即可恢复。
