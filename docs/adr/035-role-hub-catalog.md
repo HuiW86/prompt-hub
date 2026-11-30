@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Proposed
+status: Accepted
 author: ai
 created: 2026-11-30
 description: 以角色为入口的能力与资源中心（issue #54）：角色、技能、资源、核心能力、组织公共作为独立库，由 Notion 生成的文件整份导入；应用只读、本地记数；角色关联的提示词按 Notion「本地 ID」指向现有资产；不修宪法
@@ -21,14 +21,15 @@ related:
 
 - **标题**：角色、技能、资源、核心能力作为独立库，从 Notion 生成的文件整份导入，应用只读
 - **日期**：2026-11-30
-- **决策者**：HuiW86（issue #54 Phase 1 五项全选 A，2026-11-30；同日两项裁定：认「文件导入 + 独立库」的解释、不修宪法；常用网站一次性搬进 Notion，之后应用里只读）
+- **决策者**：HuiW86（issue #54 Phase 1 五项全选 A，2026-11-30；同日两项裁定：认「文件导入 + 独立库」的解释、不修宪法；常用网站一次性搬进 Notion，之后应用里只读；2026-11-30 在对话中让 AI 代为签字合并 PR #56）
 - **影响范围**：migration `0019`（`user_version` 18→19）/ 新导入入口 / 新工作区「角色工作台」「资源中心」/ 技能导入改为退役不删除 / 常用网站改只读 / `prompt-hub-mcp` 同批升级
 
 ## 2. Status
 
-`Proposed`
+`Accepted`
 
-- 方案由 Claude 与 Gemini 各自独立出稿后合并（两稿在同步方式、宪法判断、迁移只加不改三点上一致）。转 `Accepted` 需 HuiW86 签字。
+- Last reviewed: 2026-11-30（HuiW86 签字，由 AI 代为在 PR #56 落笔）
+- 方案由 Claude 与 Gemini 各自独立出稿后合并（两稿在同步方式、宪法判断、迁移只加不改三点上一致）。
 
 ## 3. Context
 
