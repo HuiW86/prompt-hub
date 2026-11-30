@@ -131,6 +131,49 @@ const openDecisionsAndPick = async (p, name, v) => {
   await p.close();
 }
 
+// 7. check-and-write is atomic across tabs. Tab a reads, holds the lock 600 ms,
+//    then writes from its stale read (what a real concurrent save looks like). Tab b
+//    saves during that hold. Data loss = b reports success but its change is gone.
+{
+  const a = await ctx.newPage(); watch(a);
+  const b = await ctx.newPage(); watch(b);
+  await b.goto(url);
+  await openDecisionsAndPick(b, "d4", "B");
+  await a.goto(url);
+  const hasLocks = await a.evaluate(() => !!navigator.locks);
+  await b.evaluate(() => {                                 // log every toast b shows
+    window.__toasts = [];
+    new MutationObserver(() => window.__toasts.push(document.querySelector("#toast").textContent))
+      .observe(document.querySelector("#toast"), { childList: true, subtree: true });
+  });
+  const firstId = await b.locator('.list .item [data-action="copy-prompt"]').first().getAttribute("data-id");
+  const usesBefore = await b.evaluate((id) => JSON.parse(localStorage.getItem("ph54-demo-v1:data")).data.prompts.find((p) => p.id === id).uses, firstId);
+  await a.evaluate(() => {
+    navigator.locks.request("ph54-demo-v1:data", () => {
+      const k = "ph54-demo-v1:data";
+      const stale = JSON.parse(localStorage.getItem(k));   // read first ...
+      return new Promise((done) => setTimeout(() => {      // ... write later
+        stale.data.roles.unshift({ id: "marker", name: "并发标记", position: "", duty: "", version: "", verify: "待验证", enable: "待过滤", prompts: [], skills: [], resources: [], capabilities: [] });
+        localStorage.setItem(k, JSON.stringify(stale));
+        done();
+      }, 600));
+    });
+  });
+  await b.waitForTimeout(100);
+  await b.locator(`.list .item [data-action="copy-prompt"][data-id="${firstId}"]`).click();
+  await b.waitForTimeout(1000);
+  const toasts = await b.evaluate(() => window.__toasts);
+  const final = await b.evaluate(() => JSON.parse(localStorage.getItem("ph54-demo-v1:data")));
+  const usesAfter = final.data.prompts.find((p) => p.id === firstId).uses;
+  const claimedSaved = toasts.some((t) => t.includes("使用次数 +1"));
+  check("7 Web Locks available on file://", hasLocks);
+  check("7 no success-but-lost save", !(claimedSaved && usesAfter === usesBefore));
+  check("7 b was told its save did not land", toasts.some((t) => t.includes("没记上") || t.includes("没保存")));
+  check("7 a's write survives", final.data.roles.some((r) => r.id === "marker"));
+  await a.evaluate(() => localStorage.clear());
+  await a.close(); await b.close();
+}
+
 let failed = 0;
 for (const [n, ok] of checks) { console.log(`${ok ? "PASS" : "FAIL"}  ${n}`); if (!ok) failed++; }
 console.log(errors.length ? "PAGE ERRORS:\n" + errors.join("\n") : "no page errors");

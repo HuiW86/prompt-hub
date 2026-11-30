@@ -160,11 +160,19 @@
     conflict: "另一个标签页改过数据，这次没保存。刷新页面后再试。",
     failed: "浏览器不让保存（存储已满或被禁用），这次没保存。",
   };
-  /** Apply a data change and save it. Returns null on success, or an error message after rolling back. */
-  function commit(mutate) {
+  // Two tabs must not both pass the "nobody else wrote" check before either writes,
+  // so check-and-write runs under a cross-tab Web Lock. Browsers without Web Locks
+  // fall back to the unlocked check (a same-instant save in two tabs could then race).
+  function withDataLock(fn) {
+    if (!navigator.locks || !navigator.locks.request) return Promise.resolve(fn());
+    return navigator.locks.request(DATA_KEY, () => fn());
+  }
+  /** Apply a data change and save it. Resolves to null on success, or an error message after rolling back. */
+  async function commit(mutate) {
     const before = JSON.parse(dataRaw());
     mutate();
-    const res = persist();
+    let res;
+    try { res = await withDataLock(persist); } catch (_) { res = "failed"; }
     if (res === "ok") { dataVersion++; dropStaleUndo(); render(); return null; }
     S.data = before.data; S.decisions = before.decisions;
     render();
@@ -683,7 +691,7 @@
     const text = it.k === "prompt" ? it.x.body : it.k === "resource" ? it.x.ref : it.x.invocation;
     if (!(await copyText(text || it.x.name))) { toast("复制失败，请检查浏览器剪贴板权限"); return; }
     closeOverlay();
-    const err = it.k === "prompt" ? commit(() => { it.x.uses = (it.x.uses || 0) + 1; }) : (render(), null);
+    const err = it.k === "prompt" ? await commit(() => { it.x.uses = (it.x.uses || 0) + 1; }) : (render(), null);
     toast(err ? `已复制「${it.x.name}」，但使用次数没记上：${err}` : `已复制「${it.x.name}」`);
   }
 
@@ -807,35 +815,35 @@
     "copy-prompt": async (el) => {
       const p = prompt(el.dataset.id);
       if (!(await copyText(p.body))) { toast("复制失败，请检查浏览器剪贴板权限"); return; }
-      const err = commit(() => { prompt(p.id).uses = (prompt(p.id).uses || 0) + 1; });
+      const err = await commit(() => { prompt(p.id).uses = (prompt(p.id).uses || 0) + 1; });
       toast(err ? `已复制「${p.name}」，但使用次数没记上：${err}` : `已复制「${p.name}」，使用次数 +1`);
     },
     "copy-text": async (el) => { toast((await copyText(el.dataset.text)) ? "已复制" : "复制失败"); },
-    unlink: (el) => {
+    unlink: async (el) => {
       const roleId = el.dataset.role, kind = el.dataset.kind, id = el.dataset.id;
       const idx = role(roleId)[kind].indexOf(id);
       if (idx < 0) return;
       const item = kind === "prompts" ? prompt(id) : kind === "skills" ? skill(id) : resource(id);
-      const err = commit(() => { role(roleId)[kind].splice(idx, 1); });
+      const err = await commit(() => { role(roleId)[kind].splice(idx, 1); });
       if (err) { toast(err); return; }
-      toast(`已移出「${item ? item.name : ""}」，原条目仍在库里${writeBackNote()}`, () => {
-        const e = commit(() => { role(roleId)[kind].splice(idx, 0, id); });
+      toast(`已移出「${item ? item.name : ""}」，原条目仍在库里${writeBackNote()}`, async () => {
+        const e = await commit(() => { role(roleId)[kind].splice(idx, 0, id); });
         if (e) toast(e);
       });
     },
     link: (el) => openLinkPicker(el.dataset.kind),
-    "save-links": (el) => {
+    "save-links": async (el) => {
       const key = el.dataset.kind, roleId = S.ui.roleId;
       const before = role(roleId)[key].slice();
       const checked = [...overlay.querySelectorAll("#pick-list input:checked")].map((i) => i.value);
       const keepHidden = before.filter((id) => !overlay.querySelector(`#pick-list input[value="${CSS.escape(id)}"]`));
       const after = [...new Set(keepHidden.concat(checked))];
       const added = after.filter((id) => !before.includes(id)).length, removed = before.filter((id) => !after.includes(id)).length;
-      const err = commit(() => { role(roleId)[key] = after; });
+      const err = await commit(() => { role(roleId)[key] = after; });
       if (err) { $("#pick-count").textContent = err; return; }
       closeOverlay();
-      if (added || removed) toast(`已更新关联：新增 ${added} 条，移除 ${removed} 条${writeBackNote()}`, () => {
-        const e = commit(() => { role(roleId)[key] = before; });
+      if (added || removed) toast(`已更新关联：新增 ${added} 条，移除 ${removed} 条${writeBackNote()}`, async () => {
+        const e = await commit(() => { role(roleId)[key] = before; });
         if (e) toast(e);
       });
     },
@@ -844,34 +852,34 @@
     "new-skill": openSkillForm,
     "new-resource": () => openResourceForm(S.ui.resType),
     "new-role": openRoleForm,
-    "save-prompt": () => {
+    "save-prompt": async () => {
       const f = formData("#prompt-form");
       if (!f.name.trim() || !f.body.trim()) { $("#prompt-err").textContent = "请填写名称和正文"; return; }
       if (looksSecret(f.body)) { $("#prompt-err").textContent = "检测到疑似真实密钥，未能保存；请改到资源中心的「凭证引用」里登记存放位置。"; return; }
       const p = { id: uid(), name: f.name.trim(), kind: f.kind, stage: f.stage, uses: 0, body: f.body, enable: "待过滤", local: true };
-      const err = commit(() => { D().prompts.push(p); role(S.ui.roleId).prompts.push(p.id); });
+      const err = await commit(() => { D().prompts.push(p); role(S.ui.roleId).prompts.push(p.id); });
       if (err) { $("#prompt-err").textContent = err; return; }
       closeOverlay(); toast(`已创建「${p.name}」（待过滤）${writeBackNote()}`);
     },
-    "save-skill": () => {
+    "save-skill": async () => {
       const form = $("#skill-form"), f = formData("#skill-form");
       if (!f.name.trim() || !f.purpose.trim()) { $("#skill-err").textContent = "请填写名称和用途"; return; }
       const s = { id: uid(), name: f.name.trim(), purpose: f.purpose, when: f.when, io: f.io, acceptance: f.acceptance, version: "V0.1", verify: "待开发", enable: "待过滤", tier: 1,
         resources: [...form.elements.resources.selectedOptions].map((o) => o.value), sourcePrompts: [], local: true };
-      const err = commit(() => { D().skills.push(s); role(S.ui.roleId).skills.push(s.id); });
+      const err = await commit(() => { D().skills.push(s); role(S.ui.roleId).skills.push(s.id); });
       if (err) { $("#skill-err").textContent = err; return; }
       closeOverlay(); toast(`已创建技能「${s.name}」（待过滤）${writeBackNote()}`);
     },
-    "save-role": () => {
+    "save-role": async () => {
       const f = formData("#role-form");
       if (!f.name.trim()) { $("#role-err").textContent = "请填写角色名称"; return; }
       const r = { id: uid(), name: f.name.trim(), position: f.position, duty: f.duty, version: "V0.1", verify: "待验证", enable: "待过滤", prompts: [], skills: [], resources: [], capabilities: [], knowledge: 0, cases: 0, learnings: 0, local: true };
-      const err = commit(() => { D().roles.unshift(r); });
+      const err = await commit(() => { D().roles.unshift(r); });
       if (err) { $("#role-err").textContent = err; return; }
       S.ui.roleId = r.id; S.ui.view = "role"; S.ui.tab = "prompts";
       closeOverlay(); render(); toast(`已创建角色「${r.name}」（待过滤）${writeBackNote()}`);
     },
-    "save-resource": () => {
+    "save-resource": async () => {
       const f = formData("#res-form");
       const err = $("#res-err");
       if (!f.name.trim()) { err.textContent = "请填写资源名称"; return; }
@@ -880,16 +888,16 @@
       if (leaky.length) { err.textContent = "检测到疑似真实密钥，未能保存；请只填存放位置（如环境变量名、钥匙串条目名）。"; return; }
       const x = { id: uid(), type: f.type, name: f.name.trim(), purpose: f.purpose, security: f.security, verify: "待验证", enable: "待过滤", local: true };
       (TYPE_FIELDS[f.type] || []).forEach((fd) => { x[fd.k] = f[fd.k] || ""; });
-      const saveErr = commit(() => { D().resources.push(x); });
+      const saveErr = await commit(() => { D().resources.push(x); });
       if (saveErr) { err.textContent = saveErr; return; }
       S.ui.workspace = "resources"; S.ui.resType = x.type; S.ui.resId = x.id;
       closeOverlay(); render(); toast(`已登记「${x.name}」（待过滤）${writeBackNote()}`);
     },
     "link-resource-to-role": (el) => openRolePickerForResource(el.dataset.id),
-    "save-res-roles": (el) => {
+    "save-res-roles": async (el) => {
       const id = el.dataset.id;
       const want = new Set([...overlay.querySelectorAll("#pick-list input:checked")].map((i) => i.value));
-      const err = commit(() => D().roles.forEach((r) => {
+      const err = await commit(() => D().roles.forEach((r) => {
         const has = r.resources.includes(id);
         if (want.has(r.id) && !has) r.resources.push(id);
         if (!want.has(r.id) && has) r.resources.splice(r.resources.indexOf(id), 1);
@@ -900,8 +908,8 @@
     "open-palette": openPalette,
     "pal-pick": (el) => palPick(Number(el.dataset.i)),
     "open-decisions": openDecisions,
-    decide: (el) => {
-      const err = commit(() => { S.decisions[el.name] = el.value; });
+    decide: async (el) => {
+      const err = await commit(() => { S.decisions[el.name] = el.value; });
       openDecisions();
       if (err) toast(err);
     },
@@ -913,13 +921,13 @@
       const ok = await copyText(`### Demo 拍板结果\n\n${lines.join("\n")}\n`);
       toast(ok ? "已复制，直接贴回 Issue #54 即可" : "复制失败，请检查剪贴板权限");
     },
-    reset: () => {
+    reset: async () => {
       const prev = JSON.parse(dataRaw());
       const fresh = defaults();
-      const err = commit(() => { S.data = fresh.data; S.decisions = fresh.decisions; });
+      const err = await commit(() => { S.data = fresh.data; S.decisions = fresh.decisions; });
       if (err) { toast(err); return; }
-      toast("已恢复初始数据", () => {
-        const e = commit(() => { S.data = prev.data; S.decisions = prev.decisions; });
+      toast("已恢复初始数据", async () => {
+        const e = await commit(() => { S.data = prev.data; S.decisions = prev.decisions; });
         if (e) toast(e);
       });
     },
@@ -955,20 +963,20 @@
     if (primary) primary.click();
   });
 
-  document.addEventListener("change", (ev) => {
+  document.addEventListener("change", async (ev) => {
     const el = ev.target;
     const a = el.dataset.action;
     if (a === "set-enable") {
       const kind = el.dataset.kind, id = el.dataset.id, value = el.value;
       const find = () => byId({ role: D().roles, prompt: D().prompts, skill: allSkills(), resource: D().resources }[kind], id);
       const x = find(), before = x.enable;
-      const err = commit(() => { find().enable = value; });
+      const err = await commit(() => { find().enable = value; });
       if (err) { toast(err); return; }
-      toast(`「${x.name}」${before} → ${value}${writeBackNote()}`, () => {
-        const e = commit(() => { find().enable = before; });
+      toast(`「${x.name}」${before} → ${value}${writeBackNote()}`, async () => {
+        const e = await commit(() => { find().enable = before; });
         if (e) toast(e);
       });
-    } else if (a === "decide") actions.decide(el);
+    } else if (a === "decide") await actions.decide(el);
     else if (a === "role-state") { S.ui.roleStateFilter = el.value; render(); }
     else if (a === "res-form-type") $("#type-fields").innerHTML = typeFields(el.value);
     else if (el.closest("#pick-list")) updatePickCount();
