@@ -126,18 +126,53 @@
     decisions: Object.fromEntries(DECISIONS.map((d) => [d.id, d.options.find((o) => o.rec).v])),
   });
 
+  // Persistence. Data (edits + decisions) and UI state (where you are) live under
+  // separate keys: navigating only ever writes UI state, so a second tab that merely
+  // looks around can never overwrite edits. Every data change goes through commit(),
+  // which refuses to write if another tab wrote since we last read, reports a failed
+  // write, and in both cases rolls the in-memory change back so screen == storage.
+  const DATA_KEY = STORE_KEY + ":data";
+  const UI_KEY = STORE_KEY + ":ui";
+  const readKey = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  let lastDataRaw = readKey(DATA_KEY);
   let S = load();
   function load() {
+    const s = defaults();
     try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (raw) {
-        const s = JSON.parse(raw);
-        if (s && s.data && s.ui && s.decisions) return s;
-      }
-    } catch (_) { /* ignore broken storage */ }
-    return defaults();
+      const data = JSON.parse(lastDataRaw || "null");
+      if (data && data.data && data.decisions) { s.data = data.data; s.decisions = data.decisions; }
+      const ui = JSON.parse(readKey(UI_KEY) || "null");
+      if (ui && typeof ui === "object") Object.assign(s.ui, ui);
+    } catch (_) { /* broken storage: start from the snapshot */ }
+    return s;
   }
-  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (_) { /* quota */ } }
+  function saveUi() { try { localStorage.setItem(UI_KEY, JSON.stringify(S.ui)); } catch (_) { /* UI state is disposable */ } }
+  const dataRaw = () => JSON.stringify({ data: S.data, decisions: S.decisions });
+  function persist() {
+    const next = dataRaw();
+    if (next === lastDataRaw) return "ok";
+    if (readKey(DATA_KEY) !== lastDataRaw) return "conflict";
+    try { localStorage.setItem(DATA_KEY, next); } catch (_) { return "failed"; }
+    lastDataRaw = next;
+    return "ok";
+  }
+  const PERSIST_ERR = {
+    conflict: "另一个标签页改过数据，这次没保存。刷新页面后再试。",
+    failed: "浏览器不让保存（存储已满或被禁用），这次没保存。",
+  };
+  /** Apply a data change and save it. Returns null on success, or an error message after rolling back. */
+  function commit(mutate) {
+    const before = JSON.parse(dataRaw());
+    mutate();
+    const res = persist();
+    if (res === "ok") { render(); return null; }
+    S.data = before.data; S.decisions = before.decisions;
+    render();
+    return PERSIST_ERR[res];
+  }
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === DATA_KEY) toast("另一个标签页改了数据，刷新后再编辑");
+  });
 
   const D = () => S.data;
   const dec = (id) => S.decisions[id];
@@ -396,7 +431,7 @@
           ["适用场景", s.when], ["不用于", s.notFor], ["调用句", s.invocation],
           ["输入 / 输出", s.io], ["验收标准", s.acceptance],
           ["依赖资源", deps.map((d) => d.name).join("、")], ["来源提示词", src.map((p) => p.name).join("、")],
-        ].map(([k, v]) => `${k}：${v ? v : "（Notion 技能库还没有这一栏）"}`).join("\n")}</div>` : ""}
+        ].map(([k, v]) => `${k}：${v ? esc(v) : "（Notion 技能库还没有这一栏）"}`).join("\n")}</div>` : ""}
       </div>
       <div class="actions">
         ${canEdit() ? `<button class="icon-btn" data-action="unlink" data-kind="skills" data-id="${esc(s.id)}" data-role="${r.id}" title="移出此角色（不会删掉原技能）" aria-label="移出此角色（不会删掉原技能）">${ICON.x}</button>` : ""}
@@ -537,7 +572,7 @@
     if (S.ui.workspace === "resources") main.innerHTML = renderResources();
     else if (S.ui.view === "commons" && dec("d3") === "A") main.innerHTML = renderCommons();
     else { if (S.ui.view === "commons") S.ui.view = "role"; main.innerHTML = renderRole(); }
-    save();
+    saveUi();
   }
 
   // ---------- overlays ----------
@@ -634,10 +669,10 @@
     const it = palItems[i];
     if (!it) return;
     const text = it.k === "prompt" ? it.x.body : it.k === "resource" ? it.x.ref : it.x.invocation;
-    await copyText(text || it.x.name);
-    if (it.k === "prompt") it.x.uses = (it.x.uses || 0) + 1;
-    closeOverlay(); render();
-    toast(`已复制「${it.x.name}」`);
+    if (!(await copyText(text || it.x.name))) { toast("复制失败，请检查浏览器剪贴板权限"); return; }
+    closeOverlay();
+    const err = it.k === "prompt" ? commit(() => { it.x.uses = (it.x.uses || 0) + 1; }) : (render(), null);
+    toast(err ? `已复制「${it.x.name}」，但使用次数没记上：${err}` : `已复制「${it.x.name}」`);
   }
 
   function openDecisions() {
@@ -759,28 +794,38 @@
     },
     "copy-prompt": async (el) => {
       const p = prompt(el.dataset.id);
-      if (await copyText(p.body)) { p.uses = (p.uses || 0) + 1; render(); toast(`已复制「${p.name}」，使用次数 +1`); }
-      else toast("复制失败，请检查浏览器剪贴板权限");
+      if (!(await copyText(p.body))) { toast("复制失败，请检查浏览器剪贴板权限"); return; }
+      const err = commit(() => { prompt(p.id).uses = (prompt(p.id).uses || 0) + 1; });
+      toast(err ? `已复制「${p.name}」，但使用次数没记上：${err}` : `已复制「${p.name}」，使用次数 +1`);
     },
     "copy-text": async (el) => { toast((await copyText(el.dataset.text)) ? "已复制" : "复制失败"); },
     unlink: (el) => {
-      const r = role(el.dataset.role), kind = el.dataset.kind, id = el.dataset.id;
-      const idx = r[kind].indexOf(id);
+      const roleId = el.dataset.role, kind = el.dataset.kind, id = el.dataset.id;
+      const idx = role(roleId)[kind].indexOf(id);
       if (idx < 0) return;
-      r[kind].splice(idx, 1); render();
       const item = kind === "prompts" ? prompt(id) : kind === "skills" ? skill(id) : resource(id);
-      toast(`已移出「${item ? item.name : ""}」，原条目仍在库里${writeBackNote()}`, () => { r[kind].splice(idx, 0, id); render(); });
+      const err = commit(() => { role(roleId)[kind].splice(idx, 1); });
+      if (err) { toast(err); return; }
+      toast(`已移出「${item ? item.name : ""}」，原条目仍在库里${writeBackNote()}`, () => {
+        const e = commit(() => { role(roleId)[kind].splice(idx, 0, id); });
+        if (e) toast(e);
+      });
     },
     link: (el) => openLinkPicker(el.dataset.kind),
     "save-links": (el) => {
-      const key = el.dataset.kind, r = role(S.ui.roleId);
-      const before = r[key].slice();
+      const key = el.dataset.kind, roleId = S.ui.roleId;
+      const before = role(roleId)[key].slice();
       const checked = [...overlay.querySelectorAll("#pick-list input:checked")].map((i) => i.value);
-      const keepHidden = r[key].filter((id) => !overlay.querySelector(`#pick-list input[value="${CSS.escape(id)}"]`));
-      r[key] = [...new Set(keepHidden.concat(checked))];
-      const added = r[key].filter((id) => !before.includes(id)).length, removed = before.filter((id) => !r[key].includes(id)).length;
-      closeOverlay(); render();
-      if (added || removed) toast(`已更新关联：新增 ${added} 条，移除 ${removed} 条${writeBackNote()}`, () => { r[key] = before; render(); });
+      const keepHidden = before.filter((id) => !overlay.querySelector(`#pick-list input[value="${CSS.escape(id)}"]`));
+      const after = [...new Set(keepHidden.concat(checked))];
+      const added = after.filter((id) => !before.includes(id)).length, removed = before.filter((id) => !after.includes(id)).length;
+      const err = commit(() => { role(roleId)[key] = after; });
+      if (err) { $("#pick-count").textContent = err; return; }
+      closeOverlay();
+      if (added || removed) toast(`已更新关联：新增 ${added} 条，移除 ${removed} 条${writeBackNote()}`, () => {
+        const e = commit(() => { role(roleId)[key] = before; });
+        if (e) toast(e);
+      });
     },
     "set-enable": () => {},
     "new-prompt": openPromptForm,
@@ -792,22 +837,26 @@
       if (!f.name.trim() || !f.body.trim()) { $("#prompt-err").textContent = "请填写名称和正文"; return; }
       if (looksSecret(f.body)) { $("#prompt-err").textContent = "检测到疑似真实密钥，未能保存；请改到资源中心的「凭证引用」里登记存放位置。"; return; }
       const p = { id: uid(), name: f.name.trim(), kind: f.kind, stage: f.stage, uses: 0, body: f.body, enable: "待过滤", local: true };
-      D().prompts.push(p); role(S.ui.roleId).prompts.push(p.id);
-      closeOverlay(); render(); toast(`已创建「${p.name}」（待过滤）${writeBackNote()}`);
+      const err = commit(() => { D().prompts.push(p); role(S.ui.roleId).prompts.push(p.id); });
+      if (err) { $("#prompt-err").textContent = err; return; }
+      closeOverlay(); toast(`已创建「${p.name}」（待过滤）${writeBackNote()}`);
     },
     "save-skill": () => {
       const form = $("#skill-form"), f = formData("#skill-form");
       if (!f.name.trim() || !f.purpose.trim()) { $("#skill-err").textContent = "请填写名称和用途"; return; }
       const s = { id: uid(), name: f.name.trim(), purpose: f.purpose, when: f.when, io: f.io, acceptance: f.acceptance, version: "V0.1", verify: "待开发", enable: "待过滤", tier: 1,
         resources: [...form.elements.resources.selectedOptions].map((o) => o.value), sourcePrompts: [], local: true };
-      D().skills.push(s); role(S.ui.roleId).skills.push(s.id);
-      closeOverlay(); render(); toast(`已创建技能「${s.name}」（待过滤）${writeBackNote()}`);
+      const err = commit(() => { D().skills.push(s); role(S.ui.roleId).skills.push(s.id); });
+      if (err) { $("#skill-err").textContent = err; return; }
+      closeOverlay(); toast(`已创建技能「${s.name}」（待过滤）${writeBackNote()}`);
     },
     "save-role": () => {
       const f = formData("#role-form");
       if (!f.name.trim()) { $("#role-err").textContent = "请填写角色名称"; return; }
       const r = { id: uid(), name: f.name.trim(), position: f.position, duty: f.duty, version: "V0.1", verify: "待验证", enable: "待过滤", prompts: [], skills: [], resources: [], capabilities: [], knowledge: 0, cases: 0, learnings: 0, local: true };
-      D().roles.unshift(r); S.ui.roleId = r.id; S.ui.view = "role"; S.ui.tab = "prompts";
+      const err = commit(() => { D().roles.unshift(r); });
+      if (err) { $("#role-err").textContent = err; return; }
+      S.ui.roleId = r.id; S.ui.view = "role"; S.ui.tab = "prompts";
       closeOverlay(); render(); toast(`已创建角色「${r.name}」（待过滤）${writeBackNote()}`);
     },
     "save-resource": () => {
@@ -819,24 +868,31 @@
       if (leaky.length) { err.textContent = "检测到疑似真实密钥，未能保存；请只填存放位置（如环境变量名、钥匙串条目名）。"; return; }
       const x = { id: uid(), type: f.type, name: f.name.trim(), purpose: f.purpose, security: f.security, verify: "待验证", enable: "待过滤", local: true };
       (TYPE_FIELDS[f.type] || []).forEach((fd) => { x[fd.k] = f[fd.k] || ""; });
-      D().resources.push(x); S.ui.workspace = "resources"; S.ui.resType = x.type; S.ui.resId = x.id;
+      const saveErr = commit(() => { D().resources.push(x); });
+      if (saveErr) { err.textContent = saveErr; return; }
+      S.ui.workspace = "resources"; S.ui.resType = x.type; S.ui.resId = x.id;
       closeOverlay(); render(); toast(`已登记「${x.name}」（待过滤）${writeBackNote()}`);
     },
     "link-resource-to-role": (el) => openRolePickerForResource(el.dataset.id),
     "save-res-roles": (el) => {
       const id = el.dataset.id;
       const want = new Set([...overlay.querySelectorAll("#pick-list input:checked")].map((i) => i.value));
-      D().roles.forEach((r) => {
+      const err = commit(() => D().roles.forEach((r) => {
         const has = r.resources.includes(id);
         if (want.has(r.id) && !has) r.resources.push(id);
         if (!want.has(r.id) && has) r.resources.splice(r.resources.indexOf(id), 1);
-      });
-      closeOverlay(); render(); toast(`已更新关联角色${writeBackNote()}`);
+      }));
+      if (err) { toast(err); return; }
+      closeOverlay(); toast(`已更新关联角色${writeBackNote()}`);
     },
     "open-palette": openPalette,
     "pal-pick": (el) => palPick(Number(el.dataset.i)),
     "open-decisions": openDecisions,
-    decide: (el) => { S.decisions[el.name] = el.value; render(); openDecisions(); },
+    decide: (el) => {
+      const err = commit(() => { S.decisions[el.name] = el.value; });
+      openDecisions();
+      if (err) toast(err);
+    },
     "copy-decisions": async () => {
       const lines = DECISIONS.map((d, i) => {
         const o = d.options.find((o) => o.v === dec(d.id));
@@ -846,9 +902,14 @@
       toast(ok ? "已复制，直接贴回 Issue #54 即可" : "复制失败，请检查剪贴板权限");
     },
     reset: () => {
-      const prev = JSON.stringify(S);
-      S = defaults(); render();
-      toast("已恢复初始数据", () => { S = JSON.parse(prev); render(); });
+      const prev = JSON.parse(dataRaw());
+      const fresh = defaults();
+      const err = commit(() => { S.data = fresh.data; S.decisions = fresh.decisions; });
+      if (err) { toast(err); return; }
+      toast("已恢复初始数据", () => {
+        const e = commit(() => { S.data = prev.data; S.decisions = prev.decisions; });
+        if (e) toast(e);
+      });
     },
     close: closeOverlay,
     scrim: (el, ev) => { if (ev.target === el) closeOverlay(); },
@@ -868,14 +929,28 @@
     if (fn) { if (el.tagName === "A") return; ev.preventDefault(); fn(el, ev); }
   });
 
+  // Never let a dialog form submit natively: an implicit submit (Enter in a text
+  // field) would be a GET that puts every field — prompt bodies included — into the
+  // URL and skip validation. Enter goes through the dialog's primary action instead.
+  document.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const primary = ev.target.closest(".dialog")?.querySelector(".dialog-foot .btn.primary");
+    if (primary) primary.click();
+  });
+
   document.addEventListener("change", (ev) => {
     const el = ev.target;
     const a = el.dataset.action;
     if (a === "set-enable") {
-      const coll = { role: D().roles, prompt: D().prompts, skill: allSkills(), resource: D().resources }[el.dataset.kind];
-      const x = byId(coll, el.dataset.id);
-      const before = x.enable; x.enable = el.value; render();
-      toast(`「${x.name}」${before} → ${x.enable}${writeBackNote()}`, () => { x.enable = before; render(); });
+      const kind = el.dataset.kind, id = el.dataset.id, value = el.value;
+      const find = () => byId({ role: D().roles, prompt: D().prompts, skill: allSkills(), resource: D().resources }[kind], id);
+      const x = find(), before = x.enable;
+      const err = commit(() => { find().enable = value; });
+      if (err) { toast(err); return; }
+      toast(`「${x.name}」${before} → ${value}${writeBackNote()}`, () => {
+        const e = commit(() => { find().enable = before; });
+        if (e) toast(e);
+      });
     } else if (a === "decide") actions.decide(el);
     else if (a === "role-state") { S.ui.roleStateFilter = el.value; render(); }
     else if (a === "res-form-type") $("#type-fields").innerHTML = typeFields(el.value);
@@ -884,7 +959,7 @@
 
   document.addEventListener("input", (ev) => {
     const el = ev.target;
-    if (el.id === "role-search") { S.ui.roleQuery = el.value; renderSidebar(); keepFocus("#role-search", el); save(); }
+    if (el.id === "role-search") { S.ui.roleQuery = el.value; renderSidebar(); keepFocus("#role-search", el); saveUi(); }
     else if (el.id === "asset-search") { S.ui.assetQuery = el.value; render(); keepFocus("#asset-search", el); }
     else if (el.id === "pick-search") {
       const q = el.value.trim().toLowerCase();

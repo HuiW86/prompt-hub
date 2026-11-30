@@ -41,4 +41,19 @@
 
 ## 验收脚本
 
-`docs/mockups/role-hub/` 没有接进 `pnpm test`（它不是产品代码）。本次用无头 Chromium 跑了 18 项流程检查（默认角色、复制计数、只读模式、组织公共 45 条、核心能力、解除关联与撤销、旧索引关联、只看已启用、凭证明文拦截与引用保存、快取搜索复制、待拍板切换），全部通过、无控制台报错；截图在 PR 描述里。
+`checks/` 下两份浏览器脚本，**没有接进 `pnpm test` 和 CI**：它们需要本机的 Notion 快照，而快照不进 git。改动这一页后在本机跑：
+
+```bash
+# playwright-core 不进本仓库依赖：在仓库外的临时目录装一次，把脚本拷过去跑
+W=$(mktemp -d) && (cd "$W" && pnpm add playwright-core@1.48.2) && cp checks/*.mjs "$W"/
+export CHROME_PATH=/path/to/chromium            # 不设则用 ~/.cache/ms-playwright 里的 chromium-1148
+node "$W/smoke.mjs"   "$PWD/index.html" "$W"    # 18 项主流程，截图存在 $W
+node "$W/regress.mjs" "$PWD/index.html"         # PR #55 审查挡下的 4 类问题
+```
+
+`regress.mjs` 守住的四类问题，改这一页时别再写回去：
+
+- 数据拼进 `innerHTML` 一律先过 `esc()`（Notion 里的标题是别人也能改的内容）。
+- 业务数据只经 `commit()` 写入；导航只写界面状态（`saveUi()`），不碰数据。
+- 弹窗里的 `<form>` 不允许原生提交，回车走弹窗的主按钮。
+- 保存失败要留住表单和输入并说明原因，不能先关窗再报成功。
