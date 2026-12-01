@@ -45,7 +45,7 @@ jobs:
         target:
           - aarch64-apple-darwin
           - x86_64-apple-darwin
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
@@ -188,7 +188,7 @@ jobs:
   # ── Job 2: sign + assemble latest.json + draft release. Gated. ──────────────
   sign:
     needs: build
-    runs-on: macos-latest
+    runs-on: macos-15
     # Required-reviewer gate: the protected Environment `release-signing` holds
     # the minisign key, so it is injected only after manual approval.
     #
