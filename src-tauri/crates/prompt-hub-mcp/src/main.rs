@@ -3,7 +3,7 @@
 //! A stdio JSON-RPC server spawned by Claude Code (plan §3.1). It opens the
 //! shared database read+write but ONLY writes the drafts staging table; the
 //! Tauri app owns migrations (R1) so this binary never migrates — it refuses to
-//! start unless the on-disk schema already matches. Compile-time write
+//! start unless the on-disk schema is supported. Compile-time write
 //! isolation (no `repo-write` dependency) keeps it off the 7 asset tables.
 //!
 //! stdout is the JSON-RPC frame channel and MUST stay clean — every diagnostic
@@ -60,11 +60,16 @@ async fn main() -> ExitCode {
 }
 
 async fn serve(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let conn = repo_core::db::open_write_checked(path)?;
+    let conn = repo_core::db::open_write_checked(path).map_err(|err| match err {
+        repo_core::RepoError::SchemaVersionMismatch { found, .. } => {
+            format!("database schema v{found} is unsupported; this MCP supports v18 and v19. Check the installed MCP and desktop versions before reconnecting.")
+        }
+        other => other.to_string(),
+    })?;
     info!(
         "opened {} read+write at schema v{}",
         path.display(),
-        repo_core::db::latest_version()
+        conn.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?
     );
 
     // serve() runs the MCP initialize handshake, then waiting() blocks until the

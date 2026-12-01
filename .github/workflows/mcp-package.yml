@@ -1,0 +1,45 @@
+name: MCP packages
+
+on:
+  pull_request:
+    paths:
+      - "src-tauri/crates/prompt-hub-mcp/**"
+      - ".github/workflows/mcp-package.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src-tauri/crates/prompt-hub-mcp/**"
+      - ".github/workflows/mcp-package.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          workspaces: src-tauri
+      - name: Test stdio and package the standalone server
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo test --locked -p prompt-hub-mcp --test e2e
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name=="prompt-hub-mcp") | .version')
+          mkdir -p ../packages
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --locked --release -p prompt-hub-mcp --target "$target"
+            tar -C "target/$target/release" -czf "../packages/prompt-hub-mcp-$version-$target.tar.gz" prompt-hub-mcp
+          done
+          cd ../packages
+          shasum -a 256 *.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: prompt-hub-mcp-macos
+          path: packages/
+          if-no-files-found: error
