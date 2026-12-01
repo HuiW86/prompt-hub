@@ -25,13 +25,17 @@ fn migrated_db() -> (tempfile::TempDir, std::path::PathBuf) {
 /// (kept alive so the DB file isn't deleted out from under the child).
 async fn spawn() -> (tempfile::TempDir, RunningService<RoleClient, ()>) {
     let (dir, db) = migrated_db();
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_prompt-hub-mcp"));
-    cmd.arg(&db);
-    let service =
-        ().serve(TokioChildProcess::new(cmd).expect("spawn child"))
-            .await
-            .expect("mcp initialize handshake");
+    let service = connect(&db).await;
     (dir, service)
+}
+
+async fn connect(db: &std::path::Path) -> RunningService<RoleClient, ()> {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_prompt-hub-mcp"));
+    cmd.arg(db);
+
+    ().serve(TokioChildProcess::new(cmd).expect("spawn child"))
+        .await
+        .expect("mcp initialize handshake")
 }
 
 /// Call a tool and return the parsed result: `(is_error, inner_json)`. Every
@@ -304,4 +308,47 @@ async fn import_json_batches_and_reports_duplicates() {
     assert_eq!(report["skipped"][0]["index"], 2);
 
     service.cancel().await.expect("clean shutdown");
+}
+
+#[tokio::test]
+async fn reconnects_to_supported_versions_without_migrating() {
+    let (_dir, path) = migrated_db();
+    let owner = rusqlite::Connection::open(&path).unwrap();
+    for version in [18_u32, 19] {
+        // The owner advances the marker; the MCP-facing tables are unchanged.
+        owner.pragma_update(None, "user_version", version).unwrap();
+        for _ in 0..2 {
+            let client = connect(&path).await;
+            assert_eq!(
+                client.peer_info().unwrap().server_info.version,
+                env!("CARGO_PKG_VERSION")
+            );
+            let (error, result) = call(&client, "list_drafts", json!({})).await;
+            assert!(!error && result.is_array(), "{result}");
+            client.cancel().await.unwrap();
+            let observed: u32 = owner
+                .pragma_query_value(None, "user_version", |row| row.get(0))
+                .unwrap();
+            assert_eq!(observed, version);
+        }
+    }
+}
+
+#[test]
+fn unsupported_databases_are_rejected_without_mutation() {
+    let (_dir, path) = migrated_db();
+    let owner = rusqlite::Connection::open(&path).unwrap();
+    for version in [17_u32, 20] {
+        owner.pragma_update(None, "user_version", version).unwrap();
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_prompt-hub-mcp"))
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("supports v18 and v19"));
+        let observed: u32 = owner
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(observed, version);
+    }
 }
