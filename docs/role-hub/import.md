@@ -6,7 +6,7 @@
 python3 scripts/role-hub/convert.py /path/to/source.json /path/to/role-hub-index.json --legacy docs/skill-index/skill-index.json
 ```
 
-先用合成数据体验时，将输入替换为 `docs/role-hub/example-source.json`，在隔离测试库中导入。输出目录须已存在。
+首次试用可在空白测试库中直接导入 [example-index.json](example-index.json)。仓库提供了生成它的合成源文件 [example-source.json](example-source.json)。使用自己的数据时，输出目录须已存在。
 
 ## 源数据形状
 

@@ -184,7 +184,9 @@ export function RoleHubPanel() {
             </Button>
           </>
         ) : (
-          <small>本机没有这条</small>
+          <small title="请在来源目录核对本地 ID，并确认本机资产仍然存在。">
+            本机没有这条
+          </small>
         )}
       </article>
     );

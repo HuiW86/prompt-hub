@@ -1,0 +1,77 @@
+{
+  "kind": "prompt-hub-role-hub-index",
+  "version": 1,
+  "roles": [
+    {
+      "id": "00000000000040008000000000000001",
+      "name": "示例角色",
+      "description": "核对交付\n整理并验证要求",
+      "links": [
+        {
+          "kind": "prompt",
+          "targetId": "00000000000040008000000000000002",
+          "name": "核对要求",
+          "localKind": "macro",
+          "localId": null
+        },
+        {
+          "kind": "skill",
+          "targetId": "00000000000040008000000000000003",
+          "name": "交付检查"
+        },
+        {
+          "kind": "resource",
+          "targetId": "00000000000040008000000000000004",
+          "name": "示例文档"
+        },
+        {
+          "kind": "capability",
+          "targetId": "00000000000040008000000000000005",
+          "name": "澄清需求"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "00000000000040008000000000000003",
+      "name": "交付检查",
+      "purpose": "核对要求",
+      "sourceUrl": "https://www.notion.so/00000000000040008000000000000003",
+      "status": "candidate"
+    }
+  ],
+  "resources": [
+    {
+      "id": "00000000000040008000000000000004",
+      "name": "示例文档",
+      "kind": "link",
+      "value": "https://example.com/guide",
+      "description": "阅读说明",
+      "groupName": "Links",
+      "permissionBoundary": "公开文档"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "00000000000040008000000000000005",
+      "name": "澄清需求",
+      "description": "拆解要求\n每项均可验证"
+    }
+  ],
+  "orgCommons": [
+    {
+      "id": "00000000000040008000000000000006",
+      "name": "公共方法",
+      "items": [
+        {
+          "id": "00000000000040008000000000000002",
+          "name": "验收 · 核对要求",
+          "localKind": "macro",
+          "localId": null,
+          "content": "列出需要验证的要求。"
+        }
+      ]
+    }
+  ]
+}

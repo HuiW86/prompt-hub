@@ -68,9 +68,11 @@ export function HubWorkspace({
       });
       if (typeof path !== "string") return;
       await importIndex(path);
-      useToastStore.getState().show("角色和资源索引已更新");
+      useToastStore.getState().show("角色与资源目录已更新");
     } catch (err) {
-      useToastStore.getState().showError(toUserMessage(err, "导入索引失败"));
+      useToastStore
+        .getState()
+        .showError(toUserMessage(err, "导入角色目录失败"));
     } finally {
       lock.current = false;
       setPicking(false);
@@ -118,9 +120,21 @@ export function HubWorkspace({
               本机网站
             </Button>
           )}
-          <Button disabled={importing || picking} onClick={() => void pick()}>
+          <Button
+            title={
+              data?.imported
+                ? "选择新的目录文件。更新后保留使用历史，文件有误时保留当前目录。"
+                : "选择本机的角色目录 JSON 文件"
+            }
+            disabled={importing || picking}
+            onClick={() => void pick()}
+          >
             <FileUp size={15} aria-hidden />
-            {importing ? "正在导入…" : "导入索引…"}
+            {importing
+              ? "正在导入…"
+              : data?.imported
+                ? "更新目录…"
+                : "导入角色目录…"}
           </Button>
         </div>
       </header>
@@ -135,9 +149,9 @@ export function HubWorkspace({
       ) : (
         <div className={s.empty} role="status">
           {loading
-            ? "正在读取索引…"
+            ? "正在读取角色目录…"
             : !error
-              ? "导入角色和资源索引后，即可在这里查看。"
+              ? "选择从 Notion 数据生成的角色目录 JSON，即可查看角色、技能和资源。"
               : null}
         </div>
       )}

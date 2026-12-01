@@ -228,7 +228,7 @@ async function exerciseRoleHub() {
   button("角色工作台").click();
   let hub = await find('section[aria-label="角色工作台"]');
   const importAction = await waitFor("import index action", () =>
-    button("导入索引…", hub),
+    button("导入角色目录…", hub),
   );
   importAction.click();
   const roles = await find('nav[aria-label="角色"]');

@@ -68,7 +68,7 @@ export function ResourceCard({
       </div>
       {roles && (
         <div className={s.relations}>
-          <small>关联角色</small>
+          <small>使用此资源的角色</small>
           {roles.length ? (
             roles.map((role) => (
               <Button

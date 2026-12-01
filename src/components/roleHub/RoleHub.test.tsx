@@ -164,11 +164,13 @@ it("keeps local websites available before the first import; cancelled chooser wr
   vi.mocked(open).mockResolvedValue(null);
   render(<ResourceCenter />);
   expect(
-    screen.getByText("导入角色和资源索引后，即可在这里查看。"),
+    screen.getByText(
+      "选择从 Notion 数据生成的角色目录 JSON，即可查看角色、技能和资源。",
+    ),
   ).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "导入索引…" }));
+  fireEvent.click(screen.getByRole("button", { name: "导入角色目录…" }));
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "导入索引…" })).toBeEnabled(),
+    expect(screen.getByRole("button", { name: "导入角色目录…" })).toBeEnabled(),
   );
   expect(importIndex).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "本机网站" }));
