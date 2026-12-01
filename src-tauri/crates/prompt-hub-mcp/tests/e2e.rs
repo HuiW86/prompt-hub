@@ -160,7 +160,15 @@ async fn list_alignment_phrases_exposes_the_adr_029_fields_read_only() {
 
 #[tokio::test]
 async fn draft_crud_roundtrips_over_stdio() {
-    let (_dir, service) = spawn().await;
+    for version in [18_u32, 19] {
+        let (_dir, path) = migrated_db();
+        let owner = rusqlite::Connection::open(&path).unwrap();
+        owner.pragma_update(None, "user_version", version).unwrap();
+        draft_crud(connect(&path).await).await;
+    }
+}
+
+async fn draft_crud(service: RunningService<RoleClient, ()>) {
 
     // A real phase_id from the seed, fetched the way the model would.
     let (is_error, phases) = call(&service, "list_phases", json!({})).await;
