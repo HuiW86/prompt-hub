@@ -345,14 +345,6 @@ export function SearchOverlay() {
               })}
             </div>
           )}
-
-          {/* SOP placeholder — hidden from AT until phase 3 data ships. */}
-          <div aria-hidden="true" className={styles.group}>
-            <h3 className={styles.groupHead}>
-              SOP <span className={styles.groupCount}>(0)</span>
-            </h3>
-            <p className={styles.groupEmpty}>第三阶段开放</p>
-          </div>
         </div>
       )}
     </div>

@@ -6,7 +6,7 @@ import { useFocusRestore } from "../../hooks/useFocusRestore";
 import { useRegionNav } from "../../hooks/useRegionNav";
 import { useUndoableDelete } from "../../hooks/useUndoableDelete";
 import type { Phrase, Scene, SubStage } from "../../ipc/types";
-import { useAppStore } from "../../stores/appStore";
+import { useAppStore, type ScenePhraseDraft } from "../../stores/appStore";
 import { usePromptStore } from "../../stores/promptStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useToastStore } from "../../stores/toastStore";
@@ -29,7 +29,6 @@ import {
 
 import { UNGROUPED_KEY } from "./constants";
 import { InlineNameEditor } from "./InlineNameEditor";
-import type { ScenePhraseDraft } from "./PhraseEditor";
 import { SceneTabs } from "./SceneTabs";
 import { ViewColumn } from "./ViewColumn";
 
@@ -163,6 +162,19 @@ export function ScenePanel() {
     );
     setMovingPhraseId(null);
   }, [currentSceneId, draftsActive]);
+
+  const recovery = useAppStore((s) => s.draftRecovery);
+  useEffect(() => {
+    if (recovery?.kind !== "scene") return;
+    setShowDrafts(false);
+    setActiveSceneId(recovery.sceneId);
+    setAddPhraseFor({
+      sceneId: recovery.sceneId,
+      subStageId: recovery.anchorSubStageId,
+      draft: recovery.draft,
+    });
+    useAppStore.setState({ draftRecovery: null });
+  }, [recovery]);
 
   // ADR-028 子决策 3: one click deletes, the toast carries 撤销 back.
   const handleDelete = async (phrase: Phrase, siblingIds: string[]) => {
@@ -429,11 +441,13 @@ export function ScenePanel() {
     if (!currentSceneId) return;
     showWithAction("已放弃草稿", {
       label: "撤销",
-      onClick: () => {
-        setShowDrafts(false);
-        setActiveSceneId(currentSceneId);
-        setAddPhraseFor({ sceneId: currentSceneId, subStageId, draft });
-      },
+      onClick: () =>
+        useAppStore.getState().recoverDraft({
+          kind: "scene",
+          sceneId: currentSceneId,
+          anchorSubStageId: subStageId,
+          draft,
+        }),
     });
   };
 

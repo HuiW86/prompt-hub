@@ -5,6 +5,7 @@ import type {
   AlignmentPhraseCoordinates,
   AxisKind,
 } from "../../ipc/types";
+import type { AlignmentCreateDraft } from "../../stores/appStore";
 import { usePromptStore } from "../../stores/promptStore";
 import { AXIS_LABELS, AXIS_ORDER } from "../../utils/alignmentCopyText";
 import { PhraseFormEditor, type PhraseFormValues } from "../primitives";
@@ -26,10 +27,6 @@ const MANAGE_KEY = "__manage__";
 
 /** The three coordinate columns, as the editor drafts them. */
 type CoordinateDraft = Pick<AlignmentPhrase, "layerId" | "domainId" | "modeId">;
-
-export interface AlignmentCreateDraft extends PhraseFormValues {
-  coordinates: CoordinateDraft;
-}
 
 const FIELD_OF: Record<AxisKind, keyof CoordinateDraft> = {
   layer: "layerId",

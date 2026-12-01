@@ -420,6 +420,67 @@ describe("Dashboard click → IPC flow", () => {
       );
   }
 
+  it.each([
+    ["场景", "在未分组添加话术", "新增话术", "话术内容"],
+    ["协议", "新增对齐话术", "新增对齐话术", "话术内容"],
+    ["Macro", "新增 Macro", "新增 Macro", "内容"],
+  ])(
+    "recovers a discarded %s draft after leaving its workspace",
+    async (kind, trigger, label, bodyPlaceholder) => {
+      const secondScene = {
+        ...fakeScenes[0],
+        scene: {
+          ...fakeScenes[0].scene,
+          id: "scene-other",
+          name: "第二个场景",
+        },
+        phrases: [],
+      };
+      invokeMock.mockImplementation((cmd: string) => {
+        if (cmd === "list_scenes_with_children")
+          return Promise.resolve([...fakeScenes, secondScene]);
+        if (cmd === "list_skills") return Promise.resolve([]);
+        return baseInvoke(cmd);
+      });
+      render(<App />);
+      await screen.findByRole("button", { name: "借力最优解" });
+      if (kind === "协议") {
+        fireEvent.click(screen.getByRole("button", { name: "规划" }));
+      }
+      if (kind === "场景")
+        fireEvent.click(screen.getByRole("button", { name: /^第二个场景/ }));
+      fireEvent.click(screen.getByRole("button", { name: trigger }));
+      const editor = within(screen.getByRole("group", { name: label }));
+      fireEvent.change(editor.getByPlaceholderText("名称"), {
+        target: { value: "跨区草稿" },
+      });
+      fireEvent.change(editor.getByPlaceholderText(bodyPlaceholder), {
+        target: { value: "未保存的正文" },
+      });
+      fireEvent.click(editor.getByRole("button", { name: "取消" }));
+      const nav = within(screen.getByRole("navigation", { name: "工作区" }));
+      fireEvent.click(nav.getByRole("button", { name: "技能" }));
+      expect(screen.queryByRole("button", { name: trigger })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+      const restored = within(
+        await screen.findByRole("group", { name: label }),
+      );
+      expect(nav.getByRole("button", { name: "管理" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      if (kind === "场景")
+        expect(
+          screen.getByRole("button", { name: /^第二个场景/ }),
+        ).toHaveAttribute("aria-current", "page");
+      expect(restored.getByPlaceholderText("名称")).toHaveValue("跨区草稿");
+      expect(restored.getByPlaceholderText(bodyPlaceholder)).toHaveValue(
+        "未保存的正文",
+      );
+      expect(useAppStore.getState().draftRecovery).toBeNull();
+    },
+  );
+
   it("clicking a Macro card triggers record_usage with macro_area source", async () => {
     render(<App />);
     const card = await screen.findByRole("button", { name: "借力最优解" });
@@ -509,6 +570,20 @@ describe("Dashboard click → IPC flow", () => {
     expect(
       invokeMock.mock.calls.filter((c) => c[0] === "hide_window").length,
     ).toBe(hidesBefore);
+  });
+
+  it("opens the draft inbox directly from active search results", async () => {
+    render(<App />);
+    await screen.findByRole("button", { name: "借力最优解" });
+    act(() => usePromptStore.setState({ pendingDraftCount: 1 }));
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "借力" },
+    });
+    await screen.findByRole("listbox");
+    expect(screen.queryByText("第三阶段开放")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /跳转收件箱/ }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(await screen.findByText("收件箱已清空")).toBeVisible();
   });
 
   it("keeps a phase shortcut inside an open settings dialog", async () => {

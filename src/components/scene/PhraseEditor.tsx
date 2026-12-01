@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { SubStage } from "../../ipc/types";
+import type { ScenePhraseDraft } from "../../stores/appStore";
 import { usePromptStore } from "../../stores/promptStore";
 import { useToastStore } from "../../stores/toastStore";
 import { toUserMessage } from "../../utils/errorMessage";
@@ -8,10 +9,6 @@ import { PhraseFormEditor, type PhraseFormValues } from "../primitives";
 
 import styles from "../ScenePanel.module.css";
 import { type EditTarget, UNGROUPED_KEY } from "./constants";
-
-export interface ScenePhraseDraft extends PhraseFormValues {
-  subStageId: string | null;
-}
 
 interface EditorProps {
   target: Exclude<EditTarget, null>;

@@ -92,7 +92,7 @@ export function SearchBar() {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索 Macro / Phrase / SOP / 对齐话术…"
+          placeholder="搜索宏、场景话术或对齐话术…"
           aria-label="搜索"
           role="combobox"
           aria-expanded={isSearching}
@@ -107,7 +107,10 @@ export function SearchBar() {
         <button
           type="button"
           className={styles.badge}
-          onClick={requestDraftsView}
+          onClick={() => {
+            useSearchStore.getState().clearQuery();
+            requestDraftsView();
+          }}
           tabIndex={-1}
           aria-label={`${pendingDraftCount} 条草稿待审，跳转收件箱`}
         >

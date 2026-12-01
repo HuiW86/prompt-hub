@@ -3,12 +3,13 @@ import { Fragment } from "react";
 
 import { useAnchorRegistry } from "../../hooks/useAnchorRegistry";
 import type { Phrase, SceneWithChildren, SubStage } from "../../ipc/types";
+import type { ScenePhraseDraft } from "../../stores/appStore";
 import type { InteractionMode } from "../../stores/settingsStore";
 import { ActionCluster, IconButton } from "../primitives";
 
 import styles from "../ScenePanel.module.css";
 import { InlineNameEditor } from "./InlineNameEditor";
-import { PhraseEditor, type ScenePhraseDraft } from "./PhraseEditor";
+import { PhraseEditor } from "./PhraseEditor";
 import { PhraseMoveSelector } from "./PhraseMoveSelector";
 import { ViewPhraseCard } from "./ViewPhraseCard";
 
