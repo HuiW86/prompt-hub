@@ -45,6 +45,16 @@ interface UpdaterState {
   downloadAndInstall: () => Promise<void>;
 }
 
+// A response from before opt-out must never revive an update offer, even if
+// the user has already opted in again and started a second check.
+let checkGeneration = 0;
+
+function releaseUpdate(update: Update | null) {
+  void update
+    ?.close()
+    .catch((error) => console.warn("[updater] close failed:", error));
+}
+
 export const useUpdaterStore = create<UpdaterState>()(
   persist(
     (set, get) => ({
@@ -62,9 +72,30 @@ export const useUpdaterStore = create<UpdaterState>()(
         // check as manual so a failure right after enabling is not silent.
         void get().check(true);
       },
-      declineOptIn: () => set({ enabled: false, optInDecided: true }),
+      declineOptIn: () => {
+        if (get().status === "downloading") return;
+        checkGeneration++;
+        releaseUpdate(get().update);
+        set({
+          enabled: false,
+          optInDecided: true,
+          status: "idle",
+          availableVersion: null,
+          update: null,
+          error: null,
+        });
+      },
       reopenOptIn: () => set({ optInDecided: false }),
-      dismiss: () => set({ status: "idle", downloadProgress: null }),
+      dismiss: () => {
+        if (get().status !== "available") return;
+        releaseUpdate(get().update);
+        set({
+          status: "idle",
+          availableVersion: null,
+          update: null,
+          downloadProgress: null,
+        });
+      },
 
       check: async (manual = false) => {
         // The total switch governs ALL egress (ADR-017 §5.3). When off, never
@@ -73,11 +104,22 @@ export const useUpdaterStore = create<UpdaterState>()(
         if (get().status === "checking" || get().status === "downloading") {
           return;
         }
-        set({ status: "checking", error: null });
+        const generation = ++checkGeneration;
+        releaseUpdate(get().update);
+        set({
+          status: "checking",
+          error: null,
+          update: null,
+          availableVersion: null,
+        });
         try {
           // Downgrades stay disabled: we never set allowDowngrades / a custom
           // version comparator, so the plugin rejects older versions (§5.6).
           const update = await check({ headers: UPDATER_HEADERS });
+          if (generation !== checkGeneration) {
+            releaseUpdate(update);
+            return;
+          }
           if (update) {
             set({
               status: "available",
@@ -89,6 +131,7 @@ export const useUpdaterStore = create<UpdaterState>()(
             if (manual) useToastStore.getState().show("已是最新版本");
           }
         } catch (e) {
+          if (generation !== checkGeneration) return;
           if (manual) {
             // Manual trigger (设置页「检查更新」/ opt-in accept): surface the
             // failure — error status drives the banner + settings status line.
@@ -109,9 +152,7 @@ export const useUpdaterStore = create<UpdaterState>()(
 
       downloadAndInstall: async () => {
         const update = get().update;
-        if (!update) return;
-        // Guard against a double click while a download is already running.
-        if (get().status === "downloading") return;
+        if (!get().enabled || !update || get().status !== "available") return;
         set({ status: "downloading", downloadProgress: null });
         // The plugin streams DownloadEvent: Started (optional contentLength) →
         // Progress (per-chunk byte length) → Finished. Accumulate chunks into a

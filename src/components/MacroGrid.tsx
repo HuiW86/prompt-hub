@@ -8,6 +8,7 @@ import { useAnchorRegistry } from "../hooks/useAnchorRegistry";
 import { useCopy } from "../hooks/useCopy";
 import { useUndoableDelete } from "../hooks/useUndoableDelete";
 import { useRegionNav } from "../hooks/useRegionNav";
+import { useAppStore } from "../stores/appStore";
 import { usePromptStore } from "../stores/promptStore";
 import { useSettingsStore } from "../stores/settingsStore";
 import { useToastStore } from "../stores/toastStore";
@@ -70,6 +71,14 @@ export function MacroGrid() {
   const [restoredDraft, setRestoredDraft] = useState<PhraseFormValues | null>(
     null,
   );
+
+  const recovery = useAppStore((s) => s.draftRecovery);
+  useEffect(() => {
+    if (recovery?.kind !== "macro") return;
+    setRestoredDraft(recovery.draft);
+    setEditing({ mode: "create", anchorKey: recovery.anchorKey });
+    useAppStore.setState({ draftRecovery: null });
+  }, [recovery]);
 
   // Cockpit (invoke) mode sorts tiles by heat — the grab-and-go moment wants
   // the hottest entries in the first row (哲学四: usage data drives placement).
@@ -141,10 +150,12 @@ export function MacroGrid() {
       editing?.mode === "create" ? editing.anchorKey : CREATE_ANCHOR_HEADER;
     showWithAction("已放弃草稿", {
       label: "撤销",
-      onClick: () => {
-        setRestoredDraft(draft);
-        setEditing({ mode: "create", anchorKey });
-      },
+      onClick: () =>
+        useAppStore.getState().recoverDraft({
+          kind: "macro",
+          anchorKey,
+          draft,
+        }),
     });
   };
 

@@ -12,8 +12,7 @@ import { useSearchStore } from "../stores/searchStore";
 // data-flow timer, not a style value.
 const SEARCH_DEBOUNCE_MS = 120;
 
-// PRD §5.0 search overlay surfaces these three types. SOP arrives in 第三阶段
-// so the overlay reserves a slot but the hook returns no SOP hits for now.
+// The search overlay lists the three asset types supported by its copy action.
 export interface PhraseHit {
   phrase: Phrase;
   sceneName: string;

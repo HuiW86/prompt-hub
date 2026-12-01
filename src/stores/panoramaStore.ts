@@ -19,7 +19,7 @@ interface PanoramaState {
   loaded: boolean;
   query: string;
   selectedKey: PanoramaItemKey | null;
-  load: () => Promise<void>;
+  load: () => Promise<boolean>;
   setPlacement: (input: PanoramaPlacement) => Promise<PanoramaPlacement[]>;
   setQuery: (query: string) => void;
   select: (key: PanoramaItemKey | null) => void;
@@ -40,11 +40,13 @@ export const usePanoramaStore = create<PanoramaState>()((set) => ({
     try {
       const placements = await ipc.listPanoramaPlacements();
       set({ placements, loaded: true });
+      return true;
     } catch (err) {
       // Layout is an enhancement over the default rule, never a gate: without
       // it every item still shows, in its default column with no pin.
       console.error("listPanoramaPlacements failed", err);
-      set({ loaded: true });
+      set({ placements: [], loaded: true });
+      return false;
     }
   },
   setPlacement: async (input) => {

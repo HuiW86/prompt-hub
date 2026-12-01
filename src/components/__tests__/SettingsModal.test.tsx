@@ -19,6 +19,9 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   confirm: (...args: unknown[]) => confirmMock(...args) as unknown,
 }));
 
+import { Dashboard } from "../../layouts/Dashboard";
+import { usePanoramaStore } from "../../stores/panoramaStore";
+import { useWebsiteStore } from "../../stores/websiteStore";
 import { usePromptStore } from "../../stores/promptStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { SettingsModal } from "../SettingsModal";
@@ -46,7 +49,11 @@ describe("SettingsModal — data page export/import", () => {
   // mockResolvedValue. Script the one command under test and let list_trash
   // default to an empty trash.
   function scriptInvoke(script: Record<string, unknown> = {}) {
-    const full: Record<string, unknown> = { list_trash: [], ...script };
+    const full: Record<string, unknown> = {
+      list_trash: [],
+      list_panorama_placements: [],
+      ...script,
+    };
     invokeMock.mockImplementation((cmd: string) =>
       Promise.resolve(cmd in full ? full[cmd] : undefined),
     );
@@ -111,8 +118,8 @@ describe("SettingsModal — data page export/import", () => {
       }),
     );
     expect(refreshAllMock).toHaveBeenCalledTimes(1);
-    // 1 + 2 + 1 + 0 + 3 + 0 + 0 + 0 = 7
-    expect(await screen.findByText(/已导入 7 条记录/)).toBeInTheDocument();
+    // Seven core records plus sixteen restored alignment-axis values.
+    expect(await screen.findByText(/已导入 23 条记录/)).toBeInTheDocument();
   });
 
   it("reports restored website and group rows in the import total", async () => {
@@ -124,8 +131,104 @@ describe("SettingsModal — data page export/import", () => {
     openDataTab();
     fireEvent.click(screen.getByRole("button", { name: /导入备份/ }));
     expect(
-      await screen.findByText("已导入 10 条记录（含 2 个网站）"),
+      await screen.findByText("已导入 26 条记录（含 2 个网站）"),
     ).toBeInTheDocument();
+  });
+
+  it("reloads restored pins and trash without closing settings", async () => {
+    openMock.mockResolvedValue("/tmp/backup.json");
+    confirmMock.mockResolvedValue(true);
+    const freshTrash = [
+      {
+        kind: "macro",
+        id: "new",
+        label: "新备份里的条目",
+        deletedAt: new Date().toISOString(),
+      },
+    ];
+    const restoredPins = [
+      { assetKind: "macro", assetId: "example", pinSlot: 1 },
+    ];
+    let committed = false;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "list_trash") return committed ? freshTrash : [];
+      if (cmd === "import_data") {
+        committed = true;
+        return { ...SUMMARY, panoramaPlacements: 1 };
+      }
+      if (cmd === "list_panorama_placements") return restoredPins;
+    });
+    openDataTab();
+    expect(await screen.findByText("废纸篓是空的")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /导入备份/ }));
+    expect(await screen.findByText(/已导入 24 条记录/)).toBeInTheDocument();
+    expect(await screen.findByText("新备份里的条目")).toBeInTheDocument();
+    expect(usePanoramaStore.getState().placements).toEqual(restoredPins);
+  });
+
+  it("distinguishes a committed import from a failed view refresh", async () => {
+    openMock.mockResolvedValue("/tmp/backup.json");
+    confirmMock.mockResolvedValue(true);
+    scriptInvoke({ import_data: SUMMARY });
+    const refresh = vi
+      .spyOn(useWebsiteStore.getState(), "refreshIfLoaded")
+      .mockRejectedValueOnce(new Error("read failed"));
+    try {
+      openDataTab();
+      fireEvent.click(screen.getByRole("button", { name: /导入备份/ }));
+      expect(
+        await screen.findByText(/备份已导入，部分内容未能刷新/),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      expect(await screen.findByText(/已导入 23 条记录/)).toBeInTheDocument();
+      expect(
+        invokeMock.mock.calls.filter(([cmd]) => cmd === "import_data"),
+      ).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "关闭" })).toBeEnabled();
+    } finally {
+      refresh.mockRestore();
+    }
+  });
+
+  it("keeps the data dialog through a real dashboard reload, failure and retry", async () => {
+    usePromptStore.setState({
+      refreshAll: promptInitial.refreshAll,
+      loadState: "ready",
+    });
+    useSettingsStore.setState({ settingsOpen: false });
+    openMock.mockResolvedValue("/tmp/backup.json");
+    confirmMock.mockResolvedValue(true);
+    let failRead!: (reason: Error) => void;
+    let firstRead = true;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "import_data") return SUMMARY;
+      if (cmd === "list_phases" && firstRead) {
+        firstRead = false;
+        return new Promise((_, reject) => {
+          failRead = reject;
+        });
+      }
+      return cmd.startsWith("count_") ? 0 : [];
+    });
+    render(<Dashboard />);
+    fireEvent.click(screen.getByRole("button", { name: "设置" }));
+    const dialog = screen.getByRole("dialog", { name: "设置" });
+    fireEvent.click(screen.getByRole("button", { name: "数据" }));
+    fireEvent.click(screen.getByRole("button", { name: /导入备份/ }));
+    await waitFor(() =>
+      expect(usePromptStore.getState().loadState).toBe("loading"),
+    );
+    expect(screen.getByRole("dialog", { name: "设置" })).toBe(dialog);
+    expect(screen.getByRole("button", { name: "关闭" })).toBeDisabled();
+    failRead(new Error("temporary read failure"));
+    fireEvent.click(await screen.findByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText(/已导入 23 条记录/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "设置" })).toBe(dialog);
+    expect(screen.getByRole("button", { name: "关闭" })).toBeEnabled();
+    expect(usePromptStore.getState().loadState).toBe("ready");
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "import_data"),
+    ).toHaveLength(1);
   });
 
   it("import aborts when the confirm gate is declined", async () => {
@@ -422,10 +525,14 @@ describe("SettingsModal — dismissal while the data page is busy", () => {
 
   it("releases the guard once the import settles", async () => {
     const release = await startPendingImport();
+    expect(screen.getByRole("status")).toHaveTextContent("正在导入备份");
+    expect(
+      screen.queryByRole("region", { name: "废纸篓" }),
+    ).not.toBeInTheDocument();
     const dialog = screen.getByRole("dialog");
 
     release(SUMMARY);
-    expect(await screen.findByText(/已导入 7 条记录/)).toBeInTheDocument();
+    expect(await screen.findByText(/已导入 23 条记录/)).toBeInTheDocument();
     expect(refreshAllMock).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "关闭" })).toBeEnabled();
 

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,6 +47,25 @@ describe("SearchBar — wake-to-focus (P0-1)", () => {
     expect(document.activeElement).toBe(document.body);
     fireVisibility();
     expect(document.activeElement).toBe(input);
+  });
+
+  it("keeps focus in a modal when its user presses the search shortcut", () => {
+    const { getByRole } = render(
+      <>
+        <SearchBar />
+        <div role="dialog" aria-modal="true">
+          <button>设置项</button>
+        </div>
+      </>,
+    );
+    const button = getByRole("button", { name: "设置项" });
+    button.focus();
+    for (const modifier of ["metaKey", "ctrlKey"]) {
+      expect(fireEvent.keyDown(button, { key: "k", [modifier]: true })).toBe(
+        true,
+      );
+      expect(document.activeElement).toBe(button);
+    }
   });
 
   it("does NOT steal focus on visibility when another element is focused", () => {

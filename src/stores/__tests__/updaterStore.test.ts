@@ -130,6 +130,53 @@ describe("updaterStore", () => {
     expect(useUpdaterStore.getState().optInDecided).toBe(true);
   });
 
+  it("drops a superseded check when updates are disabled and enabled again", async () => {
+    let finish!: (value: unknown) => void;
+    const staleUpdate = {
+      version: "old",
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    checkMock
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({ version: "current" });
+    useUpdaterStore.setState({ enabled: true });
+    const pending = useUpdaterStore.getState().check();
+    useUpdaterStore.getState().declineOptIn();
+    expect(useUpdaterStore.getState().status).toBe("idle");
+    useUpdaterStore.getState().acceptOptIn();
+    await vi.waitFor(() =>
+      expect(useUpdaterStore.getState().availableVersion).toBe("current"),
+    );
+    finish(staleUpdate);
+    await pending;
+    expect(staleUpdate.close).toHaveBeenCalledOnce();
+    expect(useUpdaterStore.getState().availableVersion).toBe("current");
+  });
+
+  it("revokes an existing install offer on opt-out", async () => {
+    const update = {
+      version: "0.3.0",
+      close: vi.fn().mockResolvedValue(undefined),
+      downloadAndInstall: vi.fn(),
+    };
+    checkMock.mockResolvedValue(update);
+    useUpdaterStore.setState({ enabled: true });
+    await useUpdaterStore.getState().check();
+    useUpdaterStore.getState().declineOptIn();
+    await useUpdaterStore.getState().downloadAndInstall();
+    expect(useUpdaterStore.getState()).toMatchObject({
+      status: "idle",
+      availableVersion: null,
+      update: null,
+    });
+    expect(update.close).toHaveBeenCalledOnce();
+    expect(update.downloadAndInstall).not.toHaveBeenCalled();
+  });
+
   // P1-6: downloadAndInstall relays DownloadEvent chunks into downloadProgress so
   // the banner can show a determinate bar. Started(contentLength) → Progress →
   // Finished must land at 1.0.

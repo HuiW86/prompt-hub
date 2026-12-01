@@ -6,7 +6,7 @@ import { useFocusRestore } from "../../hooks/useFocusRestore";
 import { useRegionNav } from "../../hooks/useRegionNav";
 import { useUndoableDelete } from "../../hooks/useUndoableDelete";
 import type { Phrase, Scene, SubStage } from "../../ipc/types";
-import { useAppStore } from "../../stores/appStore";
+import { useAppStore, type ScenePhraseDraft } from "../../stores/appStore";
 import { usePromptStore } from "../../stores/promptStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useToastStore } from "../../stores/toastStore";
@@ -18,7 +18,6 @@ import {
   Chip,
   EmptyState,
   IconButton,
-  type PhraseFormValues,
   RegionHeader,
 } from "../primitives";
 import { SceneIcon } from "../SceneIcon";
@@ -56,7 +55,8 @@ function groupBySubStage(
     if (target) target.phrases.push(p);
     else ungrouped.push(p);
   }
-  if (ungrouped.length > 0) groups.push({ subStage: null, phrases: ungrouped });
+  if (ungrouped.length > 0 || (includeEmpty && groups.length === 0))
+    groups.push({ subStage: null, phrases: ungrouped });
   return includeEmpty ? groups : groups.filter((g) => g.phrases.length > 0);
 }
 
@@ -112,21 +112,26 @@ export function ScenePanel() {
   // 子决策 2) — the toast re-opens this column's create form with the text back.
   const [addPhraseFor, setAddPhraseFor] = useState<{
     subStageId: string | null;
-    draft?: PhraseFormValues;
+    sceneId: string;
+    draft?: ScenePhraseDraft;
   } | null>(null);
   // The phrase whose card is swapped for the move selector (ADR-022 "移动到…").
   const [movingPhraseId, setMovingPhraseId] = useState<string | null>(null);
 
-  // The 待审 badge jumps here by bumping draftsViewRequestId.
+  // Only a fresh badge press navigates. A background count refresh after the
+  // user returns to a scene must never unmount their active editor.
+  const lastDraftRequest = useRef(draftsViewRequestId);
   useEffect(() => {
-    if (draftsViewRequestId > 0 && pendingDraftCount > 0) setShowDrafts(true);
+    if (lastDraftRequest.current === draftsViewRequestId) return;
+    lastDraftRequest.current = draftsViewRequestId;
+    if (pendingDraftCount > 0) setShowDrafts(true);
   }, [draftsViewRequestId, pendingDraftCount]);
 
   // The drafts tab is conditional (shown only while drafts are pending). Once the
   // inbox empties — promote/discard drains it — fall back to the scene view so we
   // never strand the user on a vanished tab.
   const draftsAvailable = pendingDraftCount > 0;
-  const draftsActive = showDrafts && draftsAvailable;
+  const draftsActive = draftsAvailable && (showDrafts || scenes.length === 0);
   useEffect(() => {
     if (!draftsAvailable && showDrafts) setShowDrafts(false);
   }, [draftsAvailable, showDrafts]);
@@ -152,9 +157,24 @@ export function ScenePanel() {
     setRenamingSubId(null);
     setCreatingSubStage(false);
     setPhraseEditId(null);
-    setAddPhraseFor(null);
+    setAddPhraseFor((open) =>
+      !draftsActive && open?.sceneId === currentSceneId ? open : null,
+    );
     setMovingPhraseId(null);
   }, [currentSceneId, draftsActive]);
+
+  const recovery = useAppStore((s) => s.draftRecovery);
+  useEffect(() => {
+    if (recovery?.kind !== "scene") return;
+    setShowDrafts(false);
+    setActiveSceneId(recovery.sceneId);
+    setAddPhraseFor({
+      sceneId: recovery.sceneId,
+      subStageId: recovery.anchorSubStageId,
+      draft: recovery.draft,
+    });
+    useAppStore.setState({ draftRecovery: null });
+  }, [recovery]);
 
   // ADR-028 子决策 3: one click deletes, the toast carries 撤销 back.
   const handleDelete = async (phrase: Phrase, siblingIds: string[]) => {
@@ -234,6 +254,7 @@ export function ScenePanel() {
       if (created) {
         // Flag the jump so the scene-change reset effect opens the props panel.
         openPropsOnSceneChange.current = true;
+        setShowDrafts(false);
         setActiveSceneId(created.scene.id);
       }
     } catch (err) {
@@ -415,11 +436,18 @@ export function ScenePanel() {
   // was written in, so an undone draft never lands under a different sub-stage.
   const handleDiscardPhraseDraft = (
     subStageId: string | null,
-    draft: PhraseFormValues,
+    draft: ScenePhraseDraft,
   ) => {
+    if (!currentSceneId) return;
     showWithAction("已放弃草稿", {
       label: "撤销",
-      onClick: () => setAddPhraseFor({ subStageId, draft }),
+      onClick: () =>
+        useAppStore.getState().recoverDraft({
+          kind: "scene",
+          sceneId: currentSceneId,
+          anchorSubStageId: subStageId,
+          draft,
+        }),
     });
   };
 
@@ -454,20 +482,45 @@ export function ScenePanel() {
     );
   };
 
-  if (!current) {
-    return (
-      <section
-        ref={regionRef}
-        className={styles.region}
-        aria-label="Scene 全景区"
-        aria-describedby="scene-panel-empty-msg"
-        data-region="scene-panel"
-        tabIndex={0}
-        onKeyDown={onRegionKeyDown}
-      >
-        <RegionHeader title="Scene" count={0} />
-        {/* Rich empty state (Promptscape empty Scene: dashed card + folder
-            icon + headline + accent CTA wired to the existing create entry). */}
+  // Include empty sub-stages so a freshly-created empty column stays visible and
+  // manageable in the grid (plan task 5).
+  const groups = current
+    ? groupBySubStage(current.phrases, current.subStages, true)
+    : [];
+
+  return (
+    <section
+      ref={regionRef}
+      className={styles.region}
+      aria-label="Scene 全景区"
+      aria-describedby={
+        !current && !draftsAvailable ? "scene-panel-empty-msg" : undefined
+      }
+      data-region="scene-panel"
+      tabIndex={0}
+      onKeyDown={onRegionKeyDown}
+    >
+      <RegionHeader title="Scene" count={scenes.length} />
+      {(current || draftsAvailable) && (
+        <SceneTabs
+          scenes={scenes}
+          currentSceneId={currentSceneId}
+          draftsAvailable={draftsAvailable}
+          draftsActive={draftsActive}
+          pendingDraftCount={pendingDraftCount}
+          onSelectDrafts={() => setShowDrafts(true)}
+          onSelectScene={(id) => {
+            setShowDrafts(false);
+            setActiveSceneId(id);
+          }}
+          onCreateScene={() => void handleCreateScene()}
+        />
+      )}
+      {draftsActive ? (
+        <div className={styles.phrases}>
+          <DraftInbox />
+        </div>
+      ) : !current ? (
         <EmptyState
           framed
           icon={<Folder size={24} aria-hidden strokeWidth={2} />}
@@ -486,43 +539,8 @@ export function ScenePanel() {
             </Button>
           }
         >
-          创建正交的场景分类，把子阶段与场景话术组织成可切换的标签全景
+          把同一件事常用的话术放在一个场景里。
         </EmptyState>
-      </section>
-    );
-  }
-
-  // Include empty sub-stages so a freshly-created empty column stays visible and
-  // manageable in the grid (plan task 5).
-  const groups = groupBySubStage(current.phrases, current.subStages, true);
-
-  return (
-    <section
-      ref={regionRef}
-      className={styles.region}
-      aria-label="Scene 全景区"
-      data-region="scene-panel"
-      tabIndex={0}
-      onKeyDown={onRegionKeyDown}
-    >
-      <RegionHeader title="Scene" count={scenes.length} />
-      <SceneTabs
-        scenes={scenes}
-        currentSceneId={currentSceneId}
-        draftsAvailable={draftsAvailable}
-        draftsActive={draftsActive}
-        pendingDraftCount={pendingDraftCount}
-        onSelectDrafts={() => setShowDrafts(true)}
-        onSelectScene={(id) => {
-          setShowDrafts(false);
-          setActiveSceneId(id);
-        }}
-        onCreateScene={() => void handleCreateScene()}
-      />
-      {draftsActive ? (
-        <div className={styles.phrases}>
-          <DraftInbox />
-        </div>
       ) : (
         <div className={styles.sceneCard}>
           <div className={styles.sceneHead}>
@@ -670,7 +688,12 @@ export function ScenePanel() {
                         g.phrases.map((p) => p.id),
                       );
                   }}
-                  onAddPhrase={() => setAddPhraseFor({ subStageId: subId })}
+                  onAddPhrase={() =>
+                    setAddPhraseFor({
+                      sceneId: current.scene.id,
+                      subStageId: subId,
+                    })
+                  }
                   onAddPhraseClose={() => setAddPhraseFor(null)}
                   onAddPhraseDiscard={(draft) =>
                     handleDiscardPhraseDraft(subId, draft)

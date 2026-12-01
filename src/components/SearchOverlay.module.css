@@ -145,11 +145,6 @@
   flex-shrink: 0;
 }
 
-.groupEmpty {
-  font-size: var(--t-12);
-  color: var(--fg-3);
-}
-
 .empty {
   composes: ph-empty from "../styles/typography.module.css";
   padding: var(--s-8);

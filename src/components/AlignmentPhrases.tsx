@@ -1,4 +1,9 @@
-import { Fragment, type MouseEvent as ReactMouseEvent, useState } from "react";
+import {
+  Fragment,
+  type MouseEvent as ReactMouseEvent,
+  useEffect,
+  useState,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,7 +17,7 @@ import { useAnchorRegistry } from "../hooks/useAnchorRegistry";
 import { useCopy } from "../hooks/useCopy";
 import { useRegionNav } from "../hooks/useRegionNav";
 import { useUndoableDelete } from "../hooks/useUndoableDelete";
-import { useAppStore } from "../stores/appStore";
+import { useAppStore, type AlignmentCreateDraft } from "../stores/appStore";
 import { usePromptStore } from "../stores/promptStore";
 import { useToastStore } from "../stores/toastStore";
 import {
@@ -70,10 +75,16 @@ export function AlignmentPhrases() {
   const [adding, setAdding] = useState(false);
   // A discarded creation draft, restored by the undo toast (ADR-025 子决策 2).
   // Edits need no equivalent — the original row is still in the DB.
-  const [restoredDraft, setRestoredDraft] = useState<{
-    name: string;
-    content: string;
-  } | null>(null);
+  const [restoredDraft, setRestoredDraft] =
+    useState<AlignmentCreateDraft | null>(null);
+
+  const recovery = useAppStore((s) => s.draftRecovery);
+  useEffect(() => {
+    if (recovery?.kind !== "alignment") return;
+    setRestoredDraft(recovery.draft);
+    setAdding(true);
+    useAppStore.setState({ draftRecovery: null });
+  }, [recovery]);
 
   // ADR-025 子决策 1: the editor now floats above its trigger instead of
   // replacing it, so the chip has to stay mounted and hand over its element.
@@ -164,13 +175,16 @@ export function AlignmentPhrases() {
   // Abandoning a dirty create form (Esc or 取消) throws away text that exists
   // nowhere else, so the toast carries the only route back to it (ADR-025
   // 子决策 2).
-  const handleDiscardDraft = (draft: { name: string; content: string }) => {
+  const handleDiscardDraft = (draft: AlignmentCreateDraft) => {
+    if (!activePhaseId) return;
     showWithAction("已放弃草稿", {
       label: "撤销",
-      onClick: () => {
-        setRestoredDraft(draft);
-        setAdding(true);
-      },
+      onClick: () =>
+        useAppStore.getState().recoverDraft({
+          kind: "alignment",
+          phaseId: activePhaseId,
+          draft,
+        }),
     });
   };
 

@@ -10,6 +10,7 @@ import { usePromptStore } from "../../stores/promptStore";
 import { useToastStore } from "../../stores/toastStore";
 import { AXIS_LABELS } from "../../utils/alignmentCopyText";
 import { toUserMessage } from "../../utils/errorMessage";
+import { isComposingKey } from "../../utils/platform";
 import { ConfirmInline, IconButton } from "../primitives";
 
 import styles from "./alignment.module.css";
@@ -124,7 +125,7 @@ export function AxisValueManager({ axis, onClose }: AxisValueManagerProps) {
   };
 
   const onDraftKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    if (e.key !== "Enter" || isComposingKey(e.nativeEvent)) return;
     // A MODIFIED Enter is never ours. ⌘Enter means "save the phrase" everywhere
     // in the app (A1-08), and that muscle memory does not pause because the
     // caret happens to be in this sub-panel — claiming it here would add an
@@ -254,7 +255,7 @@ function AxisValueRow({
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    if (e.key !== "Enter" || isComposingKey(e.nativeEvent)) return;
     // Same rule as the add row above: ⌘Enter belongs to the phrase editor, not
     // to this field. Only a plain Enter commits the row.
     if (e.metaKey || e.ctrlKey) return;

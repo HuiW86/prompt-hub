@@ -29,3 +29,19 @@ export function primaryModifierLabel(): string {
 export function primaryModifierKey(): "Meta" | "Control" {
   return isMacLike() ? "Meta" : "Control";
 }
+
+// WebKit can report keyCode 229 on the last event of an IME composition,
+// after isComposing has already flipped to false.
+export function isComposingKey(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229;
+}
+
+// These surfaces are mounted only while open. A document-level shortcut
+// must yield even if WebKit has temporarily left focus on the body.
+export function hasOpenDialog(): boolean {
+  return (
+    document.querySelector(
+      '[aria-modal="true"], [popover], [role="alertdialog"]',
+    ) !== null
+  );
+}

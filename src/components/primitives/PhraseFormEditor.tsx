@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 
+import { isComposingKey } from "../../utils/platform";
 import { Button } from "./Button";
 import { cx, type Layer } from "./cx";
 import {
@@ -66,9 +67,8 @@ interface PhraseFormEditorBaseProps {
    * state, so only it can tell. It is OR-ed into the dirty verdict, which is
    * what makes an outside click SAVE a draft whose only change lives in
    * `extraFields` instead of taking the "nothing changed, close without an IPC"
-   * branch and dropping it (ADR-025 子决策 2 的规则表). Only meaningful in edit
-   * mode: a create form whose name and content are both filled is already
-   * dirty, and one that is not cannot be saved at all.
+   * branch and dropping it (ADR-025 子决策 2 的规则表). A partially filled
+   * creation can also offer undo for a changed selection alone.
    */
   extraDirty?: boolean;
   /** Save button copy — create forms read "新增", edit forms read "保存". */
@@ -135,6 +135,7 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
   const [name, setName] = useState(initialName ?? "");
   const [content, setContent] = useState(initialContent ?? "");
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   // Set when a dismissal was refused for failing validation, so the offending
   // field can say why instead of the panel just stubbornly staying open.
   const [showInvalid, setShowInvalid] = useState(false);
@@ -169,7 +170,8 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
   const dirty = name.trim() !== baseName.trim() || contentDirty || extraDirty;
 
   const handleSave = async () => {
-    if (!canSave || saving) return;
+    if (!canSave || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       await onSubmit({ name: name.trim(), content: content.trim() });
@@ -178,6 +180,7 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
       // knows what the write was. See `onSubmit`: the caller must toast before
       // re-throwing, or a failed save looks exactly like a successful one.
     } catch {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -187,7 +190,7 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
   // be wired straight to `onClose`, which meant one dirty draft got an undo
   // toast when abandoned by keyboard and nothing whatsoever by mouse.
   const handleAbandon = () => {
-    if (saving) return;
+    if (savingRef.current) return;
     if (dirty) onDiscard?.({ name, content });
     onClose();
   };
@@ -197,7 +200,7 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
   // Returns false when the dismissal is REFUSED, which is how the container
   // knows to swallow the rest of that press.
   const handleDismiss = (reason: DismissReason): boolean => {
-    if (saving) return true;
+    if (savingRef.current) return false;
     if (reason === "escape") {
       handleAbandon();
       return true;
@@ -215,8 +218,11 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
       onClose();
       return true;
     }
+    // A press that replaces this editor can only proceed once its write has
+    // succeeded. If the panel is still here on click, AnchoredEditor swallows
+    // the click, preserving the draft even if the pending write later rejects.
     void handleSave();
-    return true;
+    return false;
   };
 
   // Both fields commit on Cmd/Ctrl+Enter for one consistent submit key (A1-08).
@@ -226,9 +232,9 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
   // both: committing a pinyin/kana candidate fires an Enter whose isComposing is
   // still true, and swallowing it would eat the composition instead.
   const onNameKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") handleAbandon();
+    if (e.key === "Escape" && !isComposingKey(e.nativeEvent)) handleAbandon();
     if (e.key === "Enter") {
-      if (e.nativeEvent.isComposing) return;
+      if (isComposingKey(e.nativeEvent)) return;
       e.preventDefault();
       if (e.metaKey || e.ctrlKey) void handleSave();
       else contentRef.current?.focus();
@@ -236,9 +242,9 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
   };
 
   const onContentKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Escape") handleAbandon();
+    if (e.key === "Escape" && !isComposingKey(e.nativeEvent)) handleAbandon();
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      if (e.nativeEvent.isComposing) return;
+      if (isComposingKey(e.nativeEvent)) return;
       e.preventDefault();
       void handleSave();
     }
@@ -248,7 +254,7 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
   const contentMissing = showInvalid && content.trim().length === 0;
 
   const fields = (
-    <>
+    <fieldset className={styles.editorFields} disabled={saving}>
       <Input
         ref={nameRef}
         placeholder="名称"
@@ -282,6 +288,11 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
           名称与内容都不能为空，补齐后才能保存
         </p>
       )}
+      {saving && (
+        <p role="status" className={styles.fieldHint}>
+          保存中…
+        </p>
+      )}
       <EditorActions>
         <Button intent="subtle" onClick={handleAbandon}>
           取消
@@ -295,7 +306,7 @@ export function PhraseFormEditor(props: PhraseFormEditorProps) {
           {submitLabel}
         </Button>
       </EditorActions>
-    </>
+    </fieldset>
   );
 
   if (props.presentation === "anchored") {

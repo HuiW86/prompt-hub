@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { isComposingKey } from "../../utils/platform";
 import { useAnchoredPosition } from "../../hooks/useAnchoredPosition";
 
 import { cx, type Layer } from "./cx";
@@ -257,6 +258,12 @@ export function AnchoredEditor({
       const focusFellAway =
         heldFocusRef.current && (active === null || active === document.body);
       if (!panel.contains(active) && !focusFellAway) return;
+      // Escape dismisses the IME candidate list first. Leave the native
+      // default intact and keep the key away from both form and app shortcuts.
+      if (isComposingKey(e)) {
+        e.stopPropagation();
+        return;
+      }
       // Native popover close-on-Esc would skip our discard semantics.
       e.preventDefault();
       e.stopPropagation();
