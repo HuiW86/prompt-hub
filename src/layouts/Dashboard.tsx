@@ -27,7 +27,12 @@ import { usePromptStore } from "../stores/promptStore";
 import motion from "../styles/motion.module.css";
 import { cx } from "../components/primitives/cx";
 
-import { SkillPanel, WebsitePanel, RoleHubPanel, ResourceCenter } from "./workspacePanels";
+import {
+  SkillPanel,
+  WebsitePanel,
+  RoleHubPanel,
+  ResourceCenter,
+} from "./workspacePanels";
 
 import styles from "./Dashboard.module.css";
 

@@ -422,6 +422,7 @@ pub fn run() {
             commands::reorder_websites,
             commands::reorder_website_groups,
             commands::open_website,
+            commands::role_hub_imported,
             commands::list_role_hub,
             commands::import_role_hub_index,
             commands::record_resource_use,

@@ -104,6 +104,7 @@ def convert(source, legacy=None):
             for uid in relations(section["items"]):
                 prompt = tables["prompts"][uid]
                 items.append({"id": uid, "name": section["name"] + " · " + prompt["名称"],
+                              "localKind": PROMPT_KINDS[prompt["类型"]], "localId": prompt.get("本地 ID") or None,
                               "content": required(prompt["正文"], "公共条目正文")})
         commons.append({"id": page_id(doc["url"]), "name": doc["name"], "items": items})
     ids = [page_id(entry["id"]) for table in (roles, skills, resources, capabilities, commons) for entry in table]

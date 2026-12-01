@@ -238,11 +238,30 @@ describe("SkillPanel", () => {
   });
 
   it("retries a failed read without asking for a replacement index", async () => {
-    invokeMock.mockRejectedValueOnce(new Error("读取失败"));
+    let failed = false;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command !== "list_skills") return false;
+      if (!failed) {
+        failed = true;
+        throw new Error("读取失败");
+      }
+      return library;
+    });
     render(<SkillPanel />);
     fireEvent.click(await screen.findByRole("button", { name: "重试" }));
     await screen.findByText("EDL");
     expect(openMock).not.toHaveBeenCalled();
+  });
+
+  it("routes skill index updates to the role workbench after catalog import", async () => {
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "role_hub_imported" ? true : library,
+    );
+    render(<SkillPanel />);
+    expect(
+      await screen.findByRole("button", { name: "前往角色工作台更新目录" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /导入技能索引/ })).toBeNull();
   });
 
   it("⇧↵ copies the source address and records nothing", async () => {
@@ -320,7 +339,7 @@ describe("SkillPanel", () => {
     );
     await screen.findByText("skill-creator");
     expect(useToastStore.getState().message).toBe(
-      "已导入 1 个技能：新增 1，更新 0，移除 5",
+      "已导入 1 个技能：新增 1，更新 0，退役 5",
     );
   });
 

@@ -8,7 +8,8 @@ import { useSkillStore } from "../../stores/skillStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { buildPanorama, itemsInReadingOrder } from "../../utils/panorama";
 import { Button } from "../primitives";
-import { HubWorkspace, matches, copyValue } from "./HubWorkspace";
+import { HubWorkspace } from "./HubWorkspace";
+import { matches, copyValue } from "./catalogActions";
 import { ResourceCard } from "./ResourceCard";
 import s from "./roleHub.module.css";
 
@@ -82,11 +83,22 @@ export function RoleHubPanel() {
     data?.roles.filter(
       (r) => matches(query, r.name, r.description) || r.links.some(matchLink),
     ) ?? [];
+  function matchCommon(
+    item: NonNullable<typeof data>["orgCommons"][number]["items"][number],
+  ) {
+    const prompt = item.localKind
+      ? local.get(`${item.localKind}:${item.localId}`)
+      : null;
+    return matches(
+      query,
+      item.name,
+      prompt?.name,
+      item.localKind ? prompt?.content : item.content,
+    );
+  }
   const groups =
     data?.orgCommons.filter(
-      (g) =>
-        matches(query, g.name) ||
-        g.items.some((i) => matches(query, i.name, i.content)),
+      (g) => matches(query, g.name) || g.items.some(matchCommon),
     ) ?? [];
   const preferredGroup = groups.find((g) => g.id === groupId);
   const role = preferredGroup
@@ -137,10 +149,18 @@ export function RoleHubPanel() {
         </article>
       );
     }
-    const prompt = local.get(`${link.localKind}:${link.localId}`);
+    return renderPrompt(link);
+  }
+
+  function renderPrompt(
+    reference: Pick<RoleHubLink, "name" | "localKind" | "localId"> & {
+      key?: string;
+    },
+  ) {
+    const prompt = local.get(`${reference.localKind}:${reference.localId}`);
     return (
-      <article className={s.card}>
-        <h3>{prompt?.name ?? link.name}</h3>
+      <article className={s.card} key={reference.key}>
+        <h3>{prompt?.name ?? reference.name}</h3>
         {prompt ? (
           <>
             <p>{prompt.content}</p>
@@ -212,19 +232,23 @@ export function RoleHubPanel() {
             <>
               <h2>{group.name}</h2>
               {group.items
-                .filter((i) => matches(query, group.name, i.name, i.content))
-                .map((i) => (
-                  <article className={s.card} key={i.id}>
-                    <h3>{i.name}</h3>
-                    <p>{i.content}</p>
-                    <Button
-                      aria-label={`复制 ${i.name}`}
-                      onClick={() => void copyValue(i.content)}
-                    >
-                      复制
-                    </Button>
-                  </article>
-                ))}
+                .filter((i) => matches(query, group.name) || matchCommon(i))
+                .map((i) =>
+                  i.localKind ? (
+                    renderPrompt({ ...i, key: i.id })
+                  ) : (
+                    <article className={s.card} key={i.id}>
+                      <h3>{i.name}</h3>
+                      <p>{i.content}</p>
+                      <Button
+                        aria-label={`复制 ${i.name}`}
+                        onClick={() => void copyValue(i.content)}
+                      >
+                        复制
+                      </Button>
+                    </article>
+                  ),
+                )}
               {!group.items.length && <p>此分组还没有公共条目</p>}
             </>
           )}

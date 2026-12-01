@@ -1186,7 +1186,9 @@ where
 }
 
 #[tauri::command]
-pub fn list_websites(state: State<'_, AppState>) -> AppResult<repo_write::websites::WebsiteWorkspace> {
+pub fn list_websites(
+    state: State<'_, AppState>,
+) -> AppResult<repo_write::websites::WebsiteWorkspace> {
     with_conn(&state, repo_write::websites::website_workspace)
 }
 #[tauri::command]
@@ -1250,13 +1252,27 @@ pub async fn open_website(state: State<'_, AppState>, id: String) -> AppResult<(
     Ok(())
 }
 #[tauri::command]
-pub fn list_role_hub(state: State<'_, AppState>) -> AppResult<repo_write::role_hub::RoleHubCatalog> {
+pub fn role_hub_imported(state: State<'_, AppState>) -> AppResult<bool> {
+    with_conn(&state, |c| {
+        Ok(
+            c.query_row("SELECT EXISTS(SELECT 1 FROM role_hub_state)", [], |r| {
+                r.get(0)
+            })?,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn list_role_hub(
+    state: State<'_, AppState>,
+) -> AppResult<repo_write::role_hub::RoleHubCatalog> {
     with_conn(&state, repo_write::role_hub::list_role_hub)
 }
 
 #[tauri::command]
 pub async fn import_role_hub_index(
-    state: State<'_, AppState>, path: String,
+    state: State<'_, AppState>,
+    path: String,
 ) -> AppResult<repo_write::role_hub::RoleHubCatalog> {
     // Stop an oversized file while reading, including a file changed after selection.
     let json = tauri::async_runtime::spawn_blocking(move || -> repo_core::RepoResult<String> {
@@ -1272,30 +1288,43 @@ pub async fn import_role_hub_index(
             return Err(RepoError::Other("目录文件超过 8 MiB".into()));
         }
         String::from_utf8(buffer).map_err(|_| RepoError::Other("目录文件须为 UTF-8 编码".into()))
-    }).await.map_err(|_| RepoError::Other("读取角色目录失败".into()))??;
-    with_write_conn(&state, |conn| repo_write::role_hub::import_role_hub_index(conn, &json))
+    })
+    .await
+    .map_err(|_| RepoError::Other("读取角色目录失败".into()))??;
+    with_write_conn(&state, |conn| {
+        repo_write::role_hub::import_role_hub_index(conn, &json)
+    })
 }
 
 #[tauri::command]
 pub fn record_resource_use(state: State<'_, AppState>, id: String) -> AppResult<()> {
-    with_write_conn(&state, |conn| repo_write::role_hub::record_resource_use(conn, &id))
+    with_write_conn(&state, |conn| {
+        repo_write::role_hub::record_resource_use(conn, &id)
+    })
 }
 
 #[tauri::command]
 pub async fn open_resource(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let url = with_conn(&state, |conn| {
         use rusqlite::OptionalExtension;
-        let value: Option<String> = conn.query_row(
-            "SELECT value FROM resources WHERE id=?1 AND kind='link' AND active=1",
-            [&id], |row| row.get(0),
-        ).optional()?;
-        repo_core::websites::normalize_url(&value.ok_or_else(|| RepoError::Other("找不到这个网址".into()))?)
+        let value: Option<String> = conn
+            .query_row(
+                "SELECT value FROM resources WHERE id=?1 AND kind='link' AND active=1",
+                [&id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        repo_core::websites::normalize_url(
+            &value.ok_or_else(|| RepoError::Other("找不到这个网址".into()))?,
+        )
     })?;
     tauri::async_runtime::spawn_blocking(move || tauri_plugin_opener::open_url(url, None::<&str>))
         .await
         .map_err(|e| RepoError::Other(format!("打开浏览器失败：{e}")))?
         .map_err(|e| RepoError::Other(format!("打开浏览器失败：{e}")))?;
-    with_write_conn(&state, |conn| repo_write::role_hub::record_resource_use(conn, &id))
+    with_write_conn(&state, |conn| {
+        repo_write::role_hub::record_resource_use(conn, &id)
+    })
 }
 
 // ADR-033: the skill index. Read, import the index file, log a use, pin.

@@ -32,7 +32,11 @@ export interface RoleHubCapability {
 export interface OrgCommonGroup {
   id: string;
   name: string;
-  items: { id: string; name: string; content: string }[];
+  items: (Pick<RoleHubLink, "localKind" | "localId"> & {
+    id: string;
+    name: string;
+    content: string;
+  })[];
 }
 export interface RoleHubCatalog {
   imported: boolean;

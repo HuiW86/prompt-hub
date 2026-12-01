@@ -85,11 +85,13 @@ pub struct CommonGroup {
     pub items: Vec<CommonItem>,
 }
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CommonItem {
     pub id: String,
     pub name: String,
     pub content: String,
+    pub local_kind: Option<String>,
+    pub local_id: Option<String>,
 }
 
 fn bad(s: impl Into<String>) -> RepoError {
@@ -221,12 +223,8 @@ fn read(json: &str) -> RepoResult<Index> {
                 return Err(bad(format!("资源 {} 仅接受凭证引用名称", r.id)));
             }
         }
-        if r.kind == "link"
-            && !["https://", "http://"]
-                .iter()
-                .any(|p| r.value.starts_with(p))
-        {
-            return Err(bad("链接须使用 HTTP(S)"));
+        if r.kind == "link" {
+            repo_core::websites::normalize_url(&r.value)?;
         }
     }
     for c in &f.capabilities {
@@ -236,7 +234,14 @@ fn read(json: &str) -> RepoResult<Index> {
         entity(&mut seen, &g.id, &g.name)?;
         for i in &g.items {
             entity(&mut seen, &i.id, &i.name)?;
-            if i.content.trim().is_empty() {
+            if let Some(kind) = i.local_kind.as_deref() {
+                if repo_core::panorama::PanoramaAssetKind::parse(kind).is_none() {
+                    return Err(bad("公共条目引用的本地资产类型无效"));
+                }
+            } else if i.local_id.is_some() {
+                return Err(bad("公共条目缺少本地资产类型"));
+            }
+            if i.local_kind.is_none() && i.content.trim().is_empty() {
                 return Err(bad("公共条目内容为空"));
             }
         }
@@ -332,13 +337,15 @@ fn catalog(c: &Connection) -> RepoResult<RoleHubCatalog> {
     for g in &mut org_commons {
         g.items = rows(
             c,
-            "SELECT id,name,content FROM org_common_items WHERE group_id=? ORDER BY order_index",
+            "SELECT id,name,content,local_kind,local_id FROM org_common_items WHERE group_id=? ORDER BY order_index",
             [&g.id],
             |r| {
                 Ok(CommonItem {
                     id: r.get(0)?,
                     name: r.get(1)?,
                     content: r.get(2)?,
+                    local_kind: r.get(3)?,
+                    local_id: r.get(4)?,
                 })
             },
         )?;
@@ -415,7 +422,7 @@ pub fn import_role_hub_index(c: &Connection, json: &str) -> RepoResult<RoleHubCa
             params![g.id, g.name, n],
         )?;
         for (k, i) in g.items.iter().enumerate() {
-            tx.execute("INSERT INTO org_common_items(id,group_id,name,content,order_index) VALUES(?1,?2,?3,?4,?5)",params![i.id,g.id,i.name,i.content,k])?;
+            tx.execute("INSERT INTO org_common_items(id,group_id,name,content,order_index,local_kind,local_id) VALUES(?1,?2,?3,?4,?5,?6,?7)",params![i.id,g.id,i.name,i.content,k,i.local_kind,i.local_id])?;
         }
     }
     for (n, r) in f.roles.iter().enumerate() {
@@ -471,6 +478,24 @@ mod tests {
         assert_eq!(again.roles[0].links[0].target_id, RES);
     }
     #[test]
+    fn common_items_keep_mapped_and_unmapped_local_identity() {
+        let (_d, c) = db();
+        let mut file = sample();
+        file["orgCommons"] = json!([{"id":"44444444444444444444444444444444","name":"公共","items":[
+          {"id":"55555555555555555555555555555555","name":"映射","content":"","localKind":"alignment_phrase","localId":"cue-1"},
+          {"id":"66666666666666666666666666666666","name":"缺本地 ID","content":"","localKind":"macro"},
+          {"id":"77777777777777777777777777777777","name":"独立文本","content":"说明"}]}]);
+        import_role_hub_index(&c, &file.to_string()).unwrap();
+        let result = list_role_hub(&c).unwrap();
+        let items = &result.org_commons[0].items;
+        assert_eq!(items[0].local_id.as_deref(), Some("cue-1"));
+        assert_eq!(items[1].local_kind.as_deref(), Some("macro"));
+        assert_eq!(items[1].local_id, None);
+        assert_eq!(items[2].local_kind, None);
+        file["orgCommons"][0]["items"][2]["localId"] = json!("dangling");
+        assert!(import_role_hub_index(&c, &file.to_string()).is_err());
+    }
+    #[test]
     fn rejected_batches_leave_catalog_untouched() {
         let (_d, c) = db();
         let base = sample();
@@ -484,7 +509,19 @@ mod tests {
         secret["roles"][0]["description"] = json!("-----BEGIN RSA PRIVATE KEY-----");
         let mut unknown = base.clone();
         unknown["skills"][0]["typo"] = json!(true);
-        for bad in [duplicate, dangling, secret, unknown] {
+        let mut password = base.clone();
+        password["capabilities"] = json!([{"id":"88888888888888888888888888888888","name":"能力","description":"password=example-password"}]);
+        let mut bearer = base.clone();
+        bearer["resources"][0]["description"] = json!("Authorization: Bearer example-token");
+        let mut inline = base.clone();
+        inline["resources"][0]["kind"] = json!("credential");
+        inline["resources"][0]["value"] = json!("not-an-identifier!");
+        let mut userinfo = base.clone();
+        userinfo["resources"][0]["kind"] = json!("link");
+        userinfo["resources"][0]["value"] = json!("https://user:sample@example.org");
+        for bad in [
+            duplicate, dangling, secret, unknown, password, bearer, inline, userinfo,
+        ] {
             assert!(import_role_hub_index(&c, &bad.to_string()).is_err());
             assert_eq!(
                 serde_json::to_value(list_role_hub(&c).unwrap()).unwrap(),

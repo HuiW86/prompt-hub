@@ -11,35 +11,8 @@ import {
   primaryModifierLabel,
 } from "../../utils/platform";
 import { toUserMessage } from "../../utils/errorMessage";
-import { writeClipboard } from "../../hooks/useClipboard";
 import { Button } from "../primitives";
 import s from "./roleHub.module.css";
-
-export const matches = (
-  query: string,
-  ...values: (string | null | undefined)[]
-) =>
-  values.some((value) =>
-    value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-  );
-
-export async function copyValue(
-  value: string,
-  record?: () => Promise<unknown>,
-) {
-  try {
-    await writeClipboard(value);
-  } catch (err) {
-    useToastStore.getState().showError(toUserMessage(err, "复制失败"));
-    return;
-  }
-  useToastStore.getState().show("已复制");
-  try {
-    await record?.();
-  } catch {
-    useToastStore.getState().showError("已复制，使用次数未记入");
-  }
-}
 
 export function HubWorkspace({
   title,

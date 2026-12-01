@@ -26,7 +26,13 @@ type DraftRecovery =
 // ADR-031: the panorama is where a wake lands. "prompts" is the organize
 // workspace (the original dashboard), "websites" the site library, "skills"
 // the skill board (ADR-033).
-export type Workspace = "panorama" | "skills" | "prompts" | "websites" | "roles" | "resources";
+export type Workspace =
+  | "panorama"
+  | "skills"
+  | "prompts"
+  | "websites"
+  | "roles"
+  | "resources";
 
 interface AppState {
   // One-shot handoff to the freshly mounted editor after undo from another tab.

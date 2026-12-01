@@ -31,7 +31,8 @@ CREATE TABLE org_common_groups (
 );
 CREATE TABLE org_common_items (
     id TEXT PRIMARY KEY NOT NULL, group_id TEXT NOT NULL REFERENCES org_common_groups(id) ON DELETE CASCADE,
-    name TEXT NOT NULL, content TEXT NOT NULL, order_index INTEGER NOT NULL DEFAULT 0
+    name TEXT NOT NULL, content TEXT NOT NULL, local_kind TEXT, local_id TEXT,
+    order_index INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_org_common_items_group ON org_common_items(group_id, order_index);
 CREATE TABLE role_hub_state (

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useRoleHubStore } from "../../stores/roleHubStore";
-import { HubWorkspace, matches } from "./HubWorkspace";
-import { ResourceCard, resourceKinds } from "./ResourceCard";
+import { HubWorkspace } from "./HubWorkspace";
+import { matches, resourceKinds } from "./catalogActions";
+import { ResourceCard } from "./ResourceCard";
 import s from "./roleHub.module.css";
 export function ResourceCenter() {
   const data = useRoleHubStore((state) => state.data);

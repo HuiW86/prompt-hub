@@ -40,8 +40,12 @@ const skill = preloadable(() =>
   import("../components/skills/SkillPanel").then((m) => m.SkillPanel),
 );
 
-const roles = preloadable(() => import("../components/roleHub/RoleHubPanel").then(m => m.RoleHubPanel));
-const resources = preloadable(() => import("../components/roleHub/ResourceCenter").then(m => m.ResourceCenter));
+const roles = preloadable(() =>
+  import("../components/roleHub/RoleHubPanel").then((m) => m.RoleHubPanel),
+);
+const resources = preloadable(() =>
+  import("../components/roleHub/ResourceCenter").then((m) => m.ResourceCenter),
+);
 export const RoleHubPanel = roles.Panel;
 export const ResourceCenter = resources.Panel;
 export const WebsitePanel = website.Panel;

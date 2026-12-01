@@ -64,6 +64,33 @@ describe("WebsitePanel — add, find, open, recover", () => {
       },
     );
   });
+  it("keeps local addresses copyable after reconciliation and hides writes", async () => {
+    library.readOnly = true;
+    library.websites.push({
+      id: "local",
+      name: "本机资料",
+      url: "https://example.org/manual",
+      description: "",
+      groupId: null,
+      orderIndex: 0,
+      createdAt: new Date().toISOString(),
+      deletedAt: null,
+    });
+    render(<WebsitePanel />);
+    const copy = await screen.findByRole("button", {
+      name: "复制网址 本机资料",
+    });
+    expect(screen.queryByRole("button", { name: "添加网站" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "删除 本机资料" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "新建分组" })).toBeNull();
+    fireEvent.click(copy);
+    await waitFor(() =>
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        "https://example.org/manual",
+      ),
+    );
+    expect(screen.getByRole("button", { name: "打开" })).toBeEnabled();
+  });
   it("creates a shortcut, searches its description, opens by stored ID, and restores deletion", async () => {
     render(
       <>

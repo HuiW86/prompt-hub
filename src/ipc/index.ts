@@ -453,9 +453,12 @@ export const ipc = {
   // ── Skill index (ADR-033). `importSkillIndex` replaces the descriptive
   // fields from the file and keeps pins and usage; `recordSkillUse` shares the
   // copy-then-hide timer with `recordUsage` (suppressHide in organize mode).
+  roleHubImported: () => invoke<boolean>("role_hub_imported"),
   listRoleHub: () => invoke<RoleHubCatalog>("list_role_hub"),
-  importRoleHubIndex: (path: string) => invoke<RoleHubCatalog>("import_role_hub_index", { path }),
-  recordResourceUse: (id: string) => invoke<void>("record_resource_use", { id }),
+  importRoleHubIndex: (path: string) =>
+    invoke<RoleHubCatalog>("import_role_hub_index", { path }),
+  recordResourceUse: (id: string) =>
+    invoke<void>("record_resource_use", { id }),
   openResource: (id: string) => invoke<void>("open_resource", { id }),
   listSkills: () => invoke<Skill[]>("list_skills"),
   importSkillIndex: (path: string) =>

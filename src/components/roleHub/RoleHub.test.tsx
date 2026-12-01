@@ -174,3 +174,46 @@ it("keeps local websites available before the first import; cancelled chooser wr
   fireEvent.click(screen.getByRole("button", { name: "本机网站" }));
   expect(useAppStore.getState().workspace).toBe("websites");
 });
+
+it("resolves common protocols from local assets and refuses to copy missing mappings", async () => {
+  useRoleHubStore.setState({
+    data: {
+      ...catalog,
+      orgCommons: [
+        {
+          id: "protocols",
+          name: "公共协议",
+          items: [
+            {
+              id: "hit",
+              name: "已映射",
+              content: "旧索引正文",
+              localKind: "alignment_phrase",
+              localId: "cue",
+            },
+            {
+              id: "miss",
+              name: "尚未对齐",
+              content: "不能复制旧正文",
+              localKind: "alignment_phrase",
+              localId: null,
+            },
+          ],
+        },
+      ],
+    },
+  });
+  render(<RoleHubPanel />);
+  fireEvent.click(screen.getByRole("button", { name: "公共协议" }));
+  expect(screen.getByText("本机没有这条")).toBeVisible();
+  expect(screen.queryByText("旧索引正文")).toBeNull();
+  expect(screen.queryByText("不能复制旧正文")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "复制提示词 暂停" }));
+  await waitFor(() =>
+    expect(recordCopy).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "live_cue", targetId: "cue" }),
+      true,
+    ),
+  );
+  expect(navigator.clipboard.writeText).toHaveBeenCalledWith("停下来");
+});

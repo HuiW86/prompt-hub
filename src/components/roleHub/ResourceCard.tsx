@@ -5,14 +5,8 @@ import { useToastStore } from "../../stores/toastStore";
 import { useAppStore } from "../../stores/appStore";
 import { toUserMessage } from "../../utils/errorMessage";
 import { Button } from "../primitives";
-import { copyValue } from "./HubWorkspace";
+import { copyValue, resourceKinds } from "./catalogActions";
 import s from "./roleHub.module.css";
-export const resourceKinds = {
-  link: "链接",
-  command: "快捷指令",
-  credential: "凭证引用",
-  text: "文本",
-};
 export function ResourceCard({
   resource: r,
   roles,
