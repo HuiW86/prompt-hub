@@ -16,10 +16,11 @@ import styles from "./Header.module.css";
 // ModeToggle beside this nav (D-0 整理态), and the two sat side by side.
 const WORKSPACES: ReadonlyArray<{ id: Workspace; label: string }> = [
   { id: "panorama", label: "全景" },
+  { id: "roles", label: "角色工作台" },
+  { id: "resources", label: "资源中心" },
   // ADR-033: next to 全景 because it is the same act — fetch, not organize.
   { id: "skills", label: "技能" },
   { id: "prompts", label: "管理" },
-  { id: "websites", label: "常用网站" },
 ];
 
 // Slim app header absorbed from the Promptscape design (logo + title + search +
@@ -27,9 +28,10 @@ const WORKSPACES: ReadonlyArray<{ id: Workspace; label: string }> = [
 // dropped and the title keeps the project name (no rename to Promptscape).
 export function Header() {
   const workspace = useAppStore((s) => s.workspace);
+  const navWorkspace = workspace === "websites" ? "resources" : workspace;
   const setWorkspace = useAppStore((s) => s.setWorkspace);
   const openSettings = useSettingsStore((s) => s.openSettings);
-  const navRef = useSegmentThumb<HTMLElement>(workspace);
+  const navRef = useSegmentThumb<HTMLElement>(navWorkspace);
 
   return (
     <header className={styles.header}>
@@ -44,9 +46,9 @@ export function Header() {
           <button
             key={id}
             type="button"
-            className={workspace === id ? styles.current : styles.workspace}
-            aria-current={workspace === id ? "page" : undefined}
-            data-segment-active={workspace === id ? "true" : undefined}
+            className={navWorkspace === id ? styles.current : styles.workspace}
+            aria-current={navWorkspace === id ? "page" : undefined}
+            data-segment-active={navWorkspace === id ? "true" : undefined}
             // Warm the lazy panel while the pointer is on its way, so the
             // switch lands on the panel, not on a 「加载中…」 frame.
             onPointerEnter={() => prefetchWorkspace(id)}
@@ -71,7 +73,7 @@ export function Header() {
       )}
       {/* The mode switch matters in the panorama too: organize mode is where
           its placement controls live (I-04). */}
-      {workspace !== "websites" && <ModeToggle />}
+      {["panorama", "skills", "prompts"].includes(workspace) && <ModeToggle />}
       <button
         type="button"
         className={styles.gear}

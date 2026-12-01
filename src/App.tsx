@@ -211,7 +211,7 @@ function App() {
       if (
         e.repeat ||
         hasOpenDialog() ||
-        useAppStore.getState().workspace === "websites"
+        ["roles", "resources", "websites"].includes(useAppStore.getState().workspace)
       )
         return;
       // Walk the visible phase list (after hiddenPhaseIds filter) so ⌘N maps

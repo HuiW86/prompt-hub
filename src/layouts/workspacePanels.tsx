@@ -40,11 +40,17 @@ const skill = preloadable(() =>
   import("../components/skills/SkillPanel").then((m) => m.SkillPanel),
 );
 
+const roles = preloadable(() => import("../components/roleHub/RoleHubPanel").then(m => m.RoleHubPanel));
+const resources = preloadable(() => import("../components/roleHub/ResourceCenter").then(m => m.ResourceCenter));
+export const RoleHubPanel = roles.Panel;
+export const ResourceCenter = resources.Panel;
 export const WebsitePanel = website.Panel;
 export const SkillPanel = skill.Panel;
 
 /** Start loading a workspace's panel chunk (no-op for eager workspaces). */
 export function prefetchWorkspace(id: Workspace) {
-  if (id === "websites") void website.preload().catch(() => {});
+  if (id === "roles") void roles.preload().catch(() => {});
+  else if (id === "resources") void resources.preload().catch(() => {});
+  else if (id === "websites") void website.preload().catch(() => {});
   else if (id === "skills") void skill.preload().catch(() => {});
 }

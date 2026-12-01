@@ -30,9 +30,10 @@ struct SkillIndexFile {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SkillIndexEntry {
-    id: String,
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SkillIndexEntry {
+    pub(crate) id: String,
+    pub(crate) legacy_id: Option<String>,
     name: String,
     #[serde(default)]
     purpose: String,
@@ -93,11 +94,16 @@ fn parse_index(json: &str) -> RepoResult<Vec<SkillIndexEntry>> {
     if file.skills.is_empty() {
         return Err(invalid("技能索引文件里没有任何技能，未做任何改动"));
     }
-    if file.skills.len() > MAX_SKILLS {
+    validate_entries(&file.skills)?;
+    Ok(file.skills)
+}
+
+pub(crate) fn validate_entries(entries: &[SkillIndexEntry]) -> RepoResult<()> {
+    if entries.len() > MAX_SKILLS {
         return Err(invalid(format!("技能索引最多 {MAX_SKILLS} 条")));
     }
     let mut seen: HashSet<String> = HashSet::new();
-    for entry in &file.skills {
+    for entry in entries {
         let id = entry.id.trim();
         if id.is_empty() || id != entry.id || id.chars().count() > MAX_ID_CHARS {
             return Err(invalid(format!(
@@ -120,7 +126,7 @@ fn parse_index(json: &str) -> RepoResult<Vec<SkillIndexEntry>> {
         check_text(name, "调用句", &entry.invocation)?;
         check_text(name, "源地址", &entry.source_url)?;
     }
-    Ok(file.skills)
+    Ok(())
 }
 
 /// Make the table match the index file. The file is the whole index: rows it
@@ -131,6 +137,18 @@ fn parse_index(json: &str) -> RepoResult<Vec<SkillIndexEntry>> {
 pub fn import_skill_index(conn: &Connection, json: &str) -> RepoResult<SkillImportSummary> {
     let entries = parse_index(json)?;
     let tx = conn.unchecked_transaction()?;
+    if super::role_hub::is_imported(&tx)? {
+        return Err(invalid("已使用角色目录，请导入完整角色目录文件"));
+    }
+    let summary = apply_entries(&tx, &entries)?;
+    tx.commit()?;
+    Ok(summary)
+}
+
+pub(crate) fn apply_entries(
+    tx: &Connection,
+    entries: &[SkillIndexEntry],
+) -> RepoResult<SkillImportSummary> {
     let existing: HashSet<String> = tx
         .prepare("SELECT id FROM skills")?
         .query_map([], |r| r.get(0))?
@@ -192,14 +210,16 @@ pub fn import_skill_index(conn: &Connection, json: &str) -> RepoResult<SkillImpo
     let listed: HashSet<&str> = entries.iter().map(|e| e.id.as_str()).collect();
     let mut removed = 0;
     for id in existing.iter().filter(|id| !listed.contains(id.as_str())) {
-        removed += tx.execute("DELETE FROM skills WHERE id=?1", [id])?;
+        removed += tx.execute(
+            "UPDATE skills SET status='retired',pin_slot=NULL WHERE id=?1 AND status<>'retired'",
+            [id],
+        )?;
     }
     // A skill that is no longer on the board must not sit on a number key.
     tx.execute(
         "UPDATE skills SET pin_slot=NULL WHERE pin_slot IS NOT NULL AND status<>'installed'",
         [],
     )?;
-    tx.commit()?;
     Ok(SkillImportSummary {
         total: entries.len(),
         added,
@@ -239,6 +259,10 @@ pub fn set_skill_pin(conn: &Connection, id: &str, pin_slot: Option<i64>) -> Repo
     }
     let tx = conn.unchecked_transaction()?;
     if let Some(slot) = pin_slot {
+        tx.execute(
+            "UPDATE skill_legacy_mappings SET pending_slot=NULL WHERE pending_slot=?1",
+            [slot],
+        )?;
         tx.execute(
             "UPDATE skills SET pin_slot=NULL WHERE pin_slot=?1 AND id<>?2",
             params![slot, id],
@@ -352,7 +376,11 @@ mod tests {
 
         let skills = list_skills(&c).unwrap();
         assert_eq!(
-            skills.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            skills
+                .iter()
+                .filter(|s| s.status != SkillStatus::Retired)
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
             vec!["new", "edl", "deep"],
             "file order is board order"
         );
@@ -365,7 +393,7 @@ mod tests {
         let orphans: i64 = c
             .query_row("SELECT COUNT(*) FROM skill_usage", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(orphans, 2, "the removed skill's usage went with it");
+        assert_eq!(orphans, 3, "retired skills keep their usage");
     }
 
     #[test]

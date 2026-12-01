@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { currentSessionStartedAt, noteLiveCue } from "../stores/sessionStore";
 
+import type { RoleHubCatalog } from "./roleHub";
 import type {
   AlignmentAxisValue,
   AlignmentAxisValueWithRefs,
@@ -452,6 +453,10 @@ export const ipc = {
   // ── Skill index (ADR-033). `importSkillIndex` replaces the descriptive
   // fields from the file and keeps pins and usage; `recordSkillUse` shares the
   // copy-then-hide timer with `recordUsage` (suppressHide in organize mode).
+  listRoleHub: () => invoke<RoleHubCatalog>("list_role_hub"),
+  importRoleHubIndex: (path: string) => invoke<RoleHubCatalog>("import_role_hub_index", { path }),
+  recordResourceUse: (id: string) => invoke<void>("record_resource_use", { id }),
+  openResource: (id: string) => invoke<void>("open_resource", { id }),
   listSkills: () => invoke<Skill[]>("list_skills"),
   importSkillIndex: (path: string) =>
     invoke<SkillImportSummary>("import_skill_index", { path }),

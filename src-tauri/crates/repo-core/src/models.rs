@@ -403,6 +403,7 @@ pub enum UsageSource {
     // those regions; the gain is that the 中途 phase can never be mistaken for
     // an opening anchor, since anchors are `PhaseBar` records.
     LiveCue,
+    RoleHub,
 }
 
 impl UsageSource {
@@ -415,6 +416,7 @@ impl UsageSource {
             UsageSource::Composition => "composition",
             UsageSource::PhaseBar => "phase_bar",
             UsageSource::LiveCue => "live_cue",
+            UsageSource::RoleHub => "role_hub",
         }
     }
 
@@ -427,6 +429,7 @@ impl UsageSource {
             "composition" => Some(UsageSource::Composition),
             "phase_bar" => Some(UsageSource::PhaseBar),
             "live_cue" => Some(UsageSource::LiveCue),
+            "role_hub" => Some(UsageSource::RoleHub),
             _ => None,
         }
     }

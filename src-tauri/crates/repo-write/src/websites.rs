@@ -6,6 +6,45 @@ use repo_core::{RepoError, RepoResult};
 use rusqlite::{params, Connection};
 use std::collections::HashSet;
 
+/// Only desktop reads expose reconciliation state. Backups keep the original wire format.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebsiteWorkspace {
+    #[serde(flatten)]
+    library: WebsiteLibrary,
+    read_only: bool,
+}
+
+pub fn website_workspace(c: &Connection) -> RepoResult<WebsiteWorkspace> {
+    Ok(WebsiteWorkspace {
+        library: list_websites(c)?,
+        read_only: websites_reconciled(c)?,
+    })
+}
+
+fn websites_reconciled(c: &Connection) -> RepoResult<bool> {
+    Ok(c.query_row(
+        "SELECT EXISTS(SELECT 1 FROM role_hub_state WHERE imported=1)
+         AND NOT EXISTS(
+             SELECT 1 FROM websites w LEFT JOIN website_groups g ON g.id=w.group_id
+             WHERE w.deleted_at IS NULL AND NOT EXISTS (
+                SELECT 1 FROM resources r WHERE r.active=1 AND r.kind='link'
+                AND r.local_website_id=w.id AND r.value=w.url
+                AND r.group_name=COALESCE(g.name,'')
+             )
+         )",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
+pub fn ensure_websites_editable(c: &Connection) -> RepoResult<()> {
+    if websites_reconciled(c)? {
+        return Err(RepoError::Other("网站已由资源中心管理，请更新索引".into()));
+    }
+    Ok(())
+}
+
 fn changed(n: usize) -> RepoResult<()> {
     if n == 0 {
         return Err(RepoError::Other(

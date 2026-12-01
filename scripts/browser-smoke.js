@@ -31,6 +31,84 @@ const macro = {
   createdAt,
   lastUsedAt: null,
 };
+const commonItem = {
+  id: "00000000-0000-4000-b000-000000000001",
+  name: "变更前协议",
+  content: "先确认变更影响，再更新测试。",
+};
+const resource = {
+  id: "00000000-0000-4000-b000-000000000002",
+  name: "验收清单",
+  kind: "text",
+  value: "构建、验收、交付",
+  description: "",
+  groupName: "",
+  permissionBoundary: "",
+  usageCount: 0,
+};
+const owner = {
+  id: "00000000-0000-4000-b000-000000000003",
+  name: "交付负责人",
+  description: "",
+  links: [
+    { kind: "resource", targetId: resource.id, name: resource.name },
+    {
+      kind: "prompt",
+      targetId: "00000000-0000-4000-b000-000000000004",
+      name: "缺少本地关联",
+      localKind: "macro",
+      localId: null,
+    },
+    {
+      kind: "prompt",
+      targetId: "00000000-0000-4000-b000-000000000005",
+      name: "已删除的本地关联",
+      localKind: "macro",
+      localId: "deleted-macro",
+    },
+    {
+      kind: "prompt",
+      targetId: "00000000-0000-4000-b000-000000000006",
+      name: "本地关联",
+      localKind: "macro",
+      localId: macro.id,
+    },
+  ],
+};
+const catalog = {
+  imported: true,
+  importedAt: createdAt,
+  roles: [
+    {
+      id: "00000000-0000-4000-b000-000000000007",
+      name: "旁观角色",
+      description: "",
+      links: [],
+    },
+    owner,
+  ],
+  resources: [resource],
+  skills: [],
+  capabilities: [],
+  orgCommons: [
+    {
+      id: "00000000-0000-4000-b000-000000000008",
+      name: "公共约定",
+      items: [commonItem],
+    },
+  ],
+};
+let indexImported = false;
+const fixturePath = "/fixture/role-hub-index.json";
+const copied = [];
+Object.defineProperty(navigator, "clipboard", {
+  configurable: true,
+  value: {
+    async writeText(text) {
+      copied.push(text);
+    },
+  },
+});
 const unexpected = [];
 localStorage.setItem(
   "prompt-hub-updater",
@@ -42,6 +120,29 @@ window.__TAURI_INTERNALS__ = {
   unregisterCallback() {},
   async invoke(command, args) {
     switch (command) {
+      case "list_role_hub":
+        return indexImported
+          ? structuredClone(catalog)
+          : {
+              imported: false,
+              importedAt: null,
+              roles: [],
+              skills: [],
+              resources: [],
+              capabilities: [],
+              orgCommons: [],
+            };
+      case "plugin:dialog|open":
+        return fixturePath;
+      case "import_role_hub_index":
+        if (args.path !== fixturePath)
+          throw new Error("Incorrect role hub index path");
+        indexImported = true;
+        return structuredClone(catalog);
+      case "record_resource_use":
+        if (args.id !== resource.id) throw new Error("Unexpected resource use");
+        resource.usageCount++;
+        return;
       case "list_scenes_with_children":
         return structuredClone([scene]);
       case "list_macros":
@@ -105,6 +206,89 @@ function button(label, root = document) {
 const query = (selector) => document.querySelector(selector);
 const find = (selector) => waitFor(selector, () => query(selector));
 
+function key(value, options = {}) {
+  return document.activeElement.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: value,
+      bubbles: true,
+      cancelable: true,
+      ...options,
+    }),
+  );
+}
+const isMac = /Mac/.test(navigator.platform);
+
+function article(root, title) {
+  return Array.from(root.querySelectorAll("article")).find(
+    (item) => item.querySelector("h3")?.textContent === title,
+  );
+}
+
+async function exerciseRoleHub() {
+  button("角色工作台").click();
+  let hub = await find('section[aria-label="角色工作台"]');
+  const importAction = await waitFor("import index action", () =>
+    button("导入索引…", hub),
+  );
+  importAction.click();
+  const roles = await find('nav[aria-label="角色"]');
+  button(owner.name, roles).click();
+  await waitFor("role's existing local prompt", () =>
+    article(hub, macro.name)?.textContent.includes(macro.content),
+  );
+  for (const missing of ["缺少本地关联", "已删除的本地关联"]) {
+    const card = article(hub, missing);
+    if (
+      !card?.textContent.includes("本机没有这条") ||
+      card.querySelector("button:not(:disabled)")
+    ) {
+      throw new Error("Missing local prompt exposed an action: " + missing);
+    }
+  }
+  if (!article(hub, resource.name))
+    throw new Error("Role did not expose its linked resource");
+  button("资源中心").click();
+  const resources = await find('section[aria-label="资源中心"]');
+  const resourceCard = await waitFor("resource card", () =>
+    article(resources, resource.name),
+  );
+  button("复制内容", resourceCard).click();
+  await waitFor(
+    "resource usage",
+    () =>
+      resourceCard.textContent.includes("1 次使用") &&
+      resource.usageCount === 1,
+  );
+  if (copied.at(-1) !== resource.value)
+    throw new Error("Copied the wrong resource");
+  if (button("旁观角色", resourceCard))
+    throw new Error("Reverse lookup included an unlinked role");
+  button(owner.name, resourceCard).click();
+  hub = await find('section[aria-label="角色工作台"]');
+  await waitFor(
+    "reverse lookup role selected",
+    () =>
+      hub.querySelector('nav[aria-label="角色"] [aria-current="true"]')
+        ?.textContent === owner.name,
+  );
+  key("k", isMac ? { metaKey: true } : { ctrlKey: true });
+  const search = hub.querySelector('input[type="search"]');
+  if (!search || document.activeElement !== search)
+    throw new Error("Role search did not take focus");
+  setText(search, commonItem.name);
+  const shared = await waitFor("matching public protocol", () =>
+    article(hub, commonItem.name),
+  );
+  if (!shared.textContent.includes(commonItem.content))
+    throw new Error("Incorrect protocol content");
+  button("复制", shared).click();
+  await waitFor(
+    "public protocol copy",
+    () => copied.at(-1) === commonItem.content,
+  );
+  key("Escape");
+  await waitFor("clear role search", () => !search.value);
+}
 async function exercise() {
   const manage = await waitFor("management workspace", () => button("管理"));
   manage.click();
@@ -115,16 +299,6 @@ async function exercise() {
   const dialog = await waitFor("settings focus", () =>
     document.activeElement.closest('[role="dialog"]'),
   );
-  const key = (value, options = {}) =>
-    document.activeElement.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: value,
-        bubbles: true,
-        cancelable: true,
-        ...options,
-      }),
-    );
-  const isMac = /Mac/.test(navigator.platform);
   key("k", isMac ? { metaKey: true } : { ctrlKey: true });
   if (!dialog.contains(document.activeElement)) {
     throw new Error("Search stole focus from settings");
@@ -173,8 +347,10 @@ window.addEventListener("load", async () => {
   result.id = "smoke-result";
   try {
     await exercise();
+    await exerciseRoleHub();
+    if (unexpected.length) throw new Error(unexpected.join(", "));
     result.textContent =
-      "PASS settings focus, search to draft inbox, first phrase in an empty scene";
+      "PASS settings focus, draft inbox, first phrase, role import, missing local IDs, resource copy and reverse lookup, public protocol keyboard search";
   } catch (error) {
     result.textContent = "FAIL " + error;
   }

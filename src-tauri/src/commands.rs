@@ -1175,24 +1175,34 @@ mod tests {
     }
 }
 
+fn with_website_write<F>(state: &State<'_, AppState>, action: F) -> AppResult<()>
+where
+    F: FnOnce(&Connection) -> repo_core::RepoResult<()>,
+{
+    with_write_conn(state, |c| {
+        repo_write::websites::ensure_websites_editable(c)?;
+        action(c)
+    })
+}
+
 #[tauri::command]
-pub fn list_websites(state: State<'_, AppState>) -> AppResult<repo_core::websites::WebsiteLibrary> {
-    with_conn(&state, repo_core::websites::list_websites)
+pub fn list_websites(state: State<'_, AppState>) -> AppResult<repo_write::websites::WebsiteWorkspace> {
+    with_conn(&state, repo_write::websites::website_workspace)
 }
 #[tauri::command]
 pub fn save_website(
     state: State<'_, AppState>,
     input: repo_core::websites::WebsiteInput,
 ) -> AppResult<()> {
-    with_write_conn(&state, |c| repo_write::websites::save_website(c, input))
+    with_website_write(&state, |c| repo_write::websites::save_website(c, input))
 }
 #[tauri::command]
 pub fn delete_website(state: State<'_, AppState>, id: String) -> AppResult<()> {
-    with_write_conn(&state, |c| repo_write::websites::delete_website(c, &id))
+    with_website_write(&state, |c| repo_write::websites::delete_website(c, &id))
 }
 #[tauri::command]
 pub fn restore_website(state: State<'_, AppState>, id: String) -> AppResult<()> {
-    with_write_conn(&state, |c| repo_write::websites::restore_website(c, &id))
+    with_website_write(&state, |c| repo_write::websites::restore_website(c, &id))
 }
 #[tauri::command]
 pub fn save_website_group(
@@ -1200,13 +1210,13 @@ pub fn save_website_group(
     id: Option<String>,
     name: String,
 ) -> AppResult<()> {
-    with_write_conn(&state, |c| {
+    with_website_write(&state, |c| {
         repo_write::websites::save_website_group(c, id, &name)
     })
 }
 #[tauri::command]
 pub fn delete_website_group(state: State<'_, AppState>, id: String) -> AppResult<()> {
-    with_write_conn(&state, |c| {
+    with_website_write(&state, |c| {
         repo_write::websites::delete_website_group(c, &id)
     })
 }
@@ -1216,7 +1226,7 @@ pub fn reorder_websites(
     group_id: Option<String>,
     ordered_ids: Vec<String>,
 ) -> AppResult<()> {
-    with_write_conn(&state, |c| {
+    with_website_write(&state, |c| {
         repo_write::websites::reorder_websites(c, group_id, &ordered_ids)
     })
 }
@@ -1225,7 +1235,7 @@ pub fn reorder_website_groups(
     state: State<'_, AppState>,
     ordered_ids: Vec<String>,
 ) -> AppResult<()> {
-    with_write_conn(&state, |c| {
+    with_website_write(&state, |c| {
         repo_write::websites::reorder_website_groups(c, &ordered_ids)
     })
 }
@@ -1239,6 +1249,55 @@ pub async fn open_website(state: State<'_, AppState>, id: String) -> AppResult<(
         .map_err(|e| RepoError::Other(format!("打开浏览器失败：{e}")))?;
     Ok(())
 }
+#[tauri::command]
+pub fn list_role_hub(state: State<'_, AppState>) -> AppResult<repo_write::role_hub::RoleHubCatalog> {
+    with_conn(&state, repo_write::role_hub::list_role_hub)
+}
+
+#[tauri::command]
+pub async fn import_role_hub_index(
+    state: State<'_, AppState>, path: String,
+) -> AppResult<repo_write::role_hub::RoleHubCatalog> {
+    // Stop an oversized file while reading, including a file changed after selection.
+    let json = tauri::async_runtime::spawn_blocking(move || -> repo_core::RepoResult<String> {
+        use std::io::Read;
+        const MAX_BYTES: usize = 8 * 1024 * 1024;
+        let file = std::fs::File::open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(RepoError::Other("请选择本机的 JSON 文件".into()));
+        }
+        let mut buffer = Vec::new();
+        file.take(MAX_BYTES as u64 + 1).read_to_end(&mut buffer)?;
+        if buffer.len() > MAX_BYTES {
+            return Err(RepoError::Other("目录文件超过 8 MiB".into()));
+        }
+        String::from_utf8(buffer).map_err(|_| RepoError::Other("目录文件须为 UTF-8 编码".into()))
+    }).await.map_err(|_| RepoError::Other("读取角色目录失败".into()))??;
+    with_write_conn(&state, |conn| repo_write::role_hub::import_role_hub_index(conn, &json))
+}
+
+#[tauri::command]
+pub fn record_resource_use(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    with_write_conn(&state, |conn| repo_write::role_hub::record_resource_use(conn, &id))
+}
+
+#[tauri::command]
+pub async fn open_resource(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    let url = with_conn(&state, |conn| {
+        use rusqlite::OptionalExtension;
+        let value: Option<String> = conn.query_row(
+            "SELECT value FROM resources WHERE id=?1 AND kind='link' AND active=1",
+            [&id], |row| row.get(0),
+        ).optional()?;
+        repo_core::websites::normalize_url(&value.ok_or_else(|| RepoError::Other("找不到这个网址".into()))?)
+    })?;
+    tauri::async_runtime::spawn_blocking(move || tauri_plugin_opener::open_url(url, None::<&str>))
+        .await
+        .map_err(|e| RepoError::Other(format!("打开浏览器失败：{e}")))?
+        .map_err(|e| RepoError::Other(format!("打开浏览器失败：{e}")))?;
+    with_write_conn(&state, |conn| repo_write::role_hub::record_resource_use(conn, &id))
+}
+
 // ADR-033: the skill index. Read, import the index file, log a use, pin.
 #[tauri::command]
 pub fn list_skills(state: State<'_, AppState>) -> AppResult<Vec<repo_core::skills::Skill>> {
