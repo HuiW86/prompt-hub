@@ -240,7 +240,7 @@ pub fn open_read_only(path: &Path) -> RepoResult<Connection> {
 /// Open the database read+write for a non-owner consumer that writes only the
 /// drafts staging table (the MCP server). Like `open_read_only` it does NOT run
 /// migrations — the Tauri app owns those (R1) — and refuses to open unless the
-/// on-disk schema version exactly matches `latest_version()`. The read+write
+/// on-disk schema is compatible with the MCP draft/read API. The read+write
 /// handle is needed because the MCP server writes drafts; compile-time write
 /// isolation (no `repo-write` dependency) keeps it off the 7 asset tables.
 pub fn open_write_checked(path: &Path) -> RepoResult<Connection> {
@@ -257,8 +257,11 @@ pub fn open_write_checked(path: &Path) -> RepoResult<Connection> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
 
     let found: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    let expected = latest_version();
-    if found != expected {
+    // ADR-035: only the desktop migrates. v19 changes the role catalog and
+    // usage sources, neither of which the MCP tools read or write. Pin the
+    // tested versions independently of the desktop migration list.
+    if !matches!(found, 18 | 19) {
+        let expected = if found < 18 { 18 } else { 19 };
         return Err(RepoError::SchemaVersionMismatch { found, expected });
     }
     Ok(conn)

@@ -743,6 +743,9 @@ impl ServerHandler for Hub {
         info.protocol_version = ProtocolVersion::V_2025_06_18;
         info.capabilities = ServerCapabilities::builder().enable_tools().build();
         info.server_info = Implementation::from_build_env();
+        // Identify this executable, including when the SDK has another version.
+        info.server_info.name = env!("CARGO_PKG_NAME").into();
+        info.server_info.version = env!("CARGO_PKG_VERSION").into();
         info.instructions = Some(
             "prompt-hub draft staging. Write prompt assets into the drafts inbox; \
              the user promotes them in the desktop app. Use the list_* tools to see \
