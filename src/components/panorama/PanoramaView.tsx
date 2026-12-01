@@ -17,6 +17,7 @@ import { usePromptStore } from "../../stores/promptStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useToastStore } from "../../stores/toastStore";
+import { isComposingKey } from "../../utils/platform";
 import { toUserMessage } from "../../utils/errorMessage";
 import {
   buildPanorama,
@@ -378,7 +379,7 @@ export function PanoramaView() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       // An open placement menu owns the keyboard (it handles its own Escape).
-      if (menuKey || e.defaultPrevented || e.isComposing) return;
+      if (menuKey || e.defaultPrevented || isComposingKey(e)) return;
       if (useSettingsStore.getState().settingsOpen) return;
       // ⌘/Ctrl combos belong to the app (⌘1–9 phase switch, ⌘K, ⌘,).
       if (e.metaKey || e.ctrlKey) return;

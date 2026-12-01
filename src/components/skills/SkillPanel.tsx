@@ -15,6 +15,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useSkillStore } from "../../stores/skillStore";
 import { useToastStore } from "../../stores/toastStore";
+import { isComposingKey } from "../../utils/platform";
 import { toUserMessage } from "../../utils/errorMessage";
 import {
   buildSkillBoard,
@@ -243,7 +244,7 @@ export function SkillPanel() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.isComposing) return;
+      if (e.defaultPrevented || isComposingKey(e)) return;
       if (useSettingsStore.getState().settingsOpen) return;
       if (e.metaKey || e.ctrlKey) return;
       const inFilter = e.target === inputRef.current;
@@ -253,6 +254,14 @@ export function SkillPanel() {
         target === document.body ||
         (target != null && !!rootRef.current?.contains(target));
       if (!inside || (!inFilter && isEditable(e.target))) return;
+
+      // A focused action button owns its native keyboard activation.
+      if (
+        (e.key === "Enter" || e.key === " ") &&
+        target instanceof Element &&
+        target.closest("button")
+      )
+        return;
 
       // Organize mode: ⌥1–⌥9 pins the selection, ⌥0 unpins. `code`, not
       // `key`: on macOS ⌥ turns digits into symbols.
@@ -447,12 +456,31 @@ export function SkillPanel() {
     </button>
   );
 
+  if (error && model.total === 0) {
+    return (
+      <div className={board.panorama} ref={rootRef} aria-label="技能">
+        <div className={styles.empty}>
+          <p role="alert" className={styles.emptyTitle}>
+            {error}
+          </p>
+          <button
+            type="button"
+            className={styles.importButton}
+            onClick={() => void load()}
+          >
+            重试
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (loaded && model.total === 0) {
     return (
       <div className={board.panorama} ref={rootRef} aria-label="技能">
         <div className={styles.empty}>
           <p className={styles.emptyTitle}>
-            {error ?? "还没有技能。导入一份技能索引，就能在这里一眼看全。"}
+            还没有技能。导入一份技能索引，就能在这里一眼看全。
           </p>
           <p className={styles.emptyHint}>
             索引文件由

@@ -109,6 +109,68 @@ describe("WebsitePanel — add, find, open, recover", () => {
     await waitFor(() => expect(screen.getByText("文档站")).toBeTruthy());
     expect(library.websites[0].deletedAt).toBeNull();
   });
+  it("keeps an incomplete website open on outside click, then saves once when valid", async () => {
+    render(<WebsitePanel />);
+    await screen.findByText("把第一个常用网站放在这里");
+    fireEvent.click(screen.getByText("添加网站"));
+    fireEvent.change(screen.getByLabelText("名称"), {
+      target: { value: "资料库" },
+    });
+    const outside = screen.getByRole("button", { name: "新建分组" });
+    fireEvent.pointerDown(outside);
+    fireEvent.click(outside);
+    expect(screen.getByLabelText("名称")).toHaveValue("资料库");
+    expect(screen.getByLabelText("网址")).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("完整网址");
+    fireEvent.change(screen.getByLabelText("网址"), {
+      target: { value: "https://example.com" },
+    });
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    await screen.findByText("资料库");
+    expect(library.websites).toHaveLength(1);
+    expect(screen.queryByLabelText("网址")).toBeNull();
+  });
+
+  it("keeps a group draft after a failed outside save and supports explicit cancel", async () => {
+    render(<WebsitePanel />);
+    await screen.findByText("把第一个常用网站放在这里");
+    fireEvent.click(screen.getByText("新建分组"));
+    fireEvent.change(screen.getByLabelText("名称"), {
+      target: { value: "学习资料" },
+    });
+    invokeMock.mockRejectedValueOnce(new Error("写入失败"));
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("save_website_group", {
+        id: null,
+        name: "学习资料",
+      }),
+    );
+    await waitFor(() => expect(screen.getByText("取消")).toBeEnabled());
+    expect(screen.getByLabelText("名称")).toHaveValue("学习资料");
+    fireEvent.click(screen.getByText("取消"));
+    expect(screen.queryByLabelText("名称")).toBeNull();
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "save_website_group"),
+    ).toHaveLength(1);
+  });
+
+  it("keeps the website query while settings owns Escape", async () => {
+    render(
+      <>
+        <WebsitePanel />
+        <div role="dialog" aria-modal="true" />
+      </>,
+    );
+    const input = screen.getByRole("searchbox");
+    fireEvent.change(input, { target: { value: "保留" } });
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true);
+    expect(input).toHaveValue("保留");
+    await screen.findByText("没有匹配的网站");
+  });
+
   it("rejects a non-http URL before invoking persistence", async () => {
     render(<WebsitePanel />);
     await waitFor(() =>

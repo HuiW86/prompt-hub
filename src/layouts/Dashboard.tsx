@@ -49,6 +49,29 @@ import styles from "./Dashboard.module.css";
 // panorama is the default view, on the wake path, and must paint with the
 // first frame (constitution C1).
 export function Dashboard() {
+  return (
+    // role="main" (not "application") so VoiceOver / NVDA keep their landmark
+    // and heading rotors. The dashboard is composed of standard landmarks
+    // (search, nav, sections, contentinfo); see review C-P1-1.
+    <div
+      className={styles.dashboard}
+      // Clamp target for anchored top-layer panels (useAnchoredPosition):
+      // the frame, not the viewport — the shell is inset with a radius, so a
+      // panel clamped to the viewport would hang over the rounded edge onto
+      // the desktop behind it.
+      data-dashboard-frame
+      role="main"
+      aria-label="prompt-hub dashboard"
+    >
+      <DashboardContent />
+      {/* Import owns its progress and retry state here while the data-backed
+          workspace underneath it can enter loading, error, or ready. */}
+      <SettingsModal />
+    </div>
+  );
+}
+
+function DashboardContent() {
   const workspace = useAppStore((s) => s.workspace);
   const workspaceAnimated = useAppStore((s) => s.workspaceAnimated);
   const loadState = usePromptStore((s) => s.loadState);
@@ -86,19 +109,7 @@ export function Dashboard() {
   }
 
   return (
-    // role="main" (not "application") so VoiceOver / NVDA keep their landmark
-    // and heading rotors. The dashboard is composed of standard landmarks
-    // (search, nav, sections, contentinfo); see review C-P1-1.
-    <div
-      className={styles.dashboard}
-      // Clamp target for anchored top-layer panels (useAnchoredPosition):
-      // the frame, not the viewport — the shell is inset with a radius, so a
-      // panel clamped to the viewport would hang over the rounded edge onto
-      // the desktop behind it.
-      data-dashboard-frame
-      role="main"
-      aria-label="prompt-hub dashboard"
-    >
+    <>
       <HotkeyBanner />
       <UpdaterBanner />
       <Header />
@@ -210,7 +221,6 @@ export function Dashboard() {
       {workspace === "prompts" && <StatusBar />}
       <Toast />
       <HoverPreviewLayer />
-      <SettingsModal />
-    </div>
+    </>
   );
 }

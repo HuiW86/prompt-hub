@@ -4,15 +4,11 @@ import { Fragment } from "react";
 import { useAnchorRegistry } from "../../hooks/useAnchorRegistry";
 import type { Phrase, SceneWithChildren, SubStage } from "../../ipc/types";
 import type { InteractionMode } from "../../stores/settingsStore";
-import {
-  ActionCluster,
-  IconButton,
-  type PhraseFormValues,
-} from "../primitives";
+import { ActionCluster, IconButton } from "../primitives";
 
 import styles from "../ScenePanel.module.css";
 import { InlineNameEditor } from "./InlineNameEditor";
-import { PhraseEditor } from "./PhraseEditor";
+import { PhraseEditor, type ScenePhraseDraft } from "./PhraseEditor";
 import { PhraseMoveSelector } from "./PhraseMoveSelector";
 import { ViewPhraseCard } from "./ViewPhraseCard";
 
@@ -31,7 +27,7 @@ interface ViewColumnProps {
   movingPhraseId: string | null;
   addingPhrase: boolean;
   /** Draft the undo toast put back into this column's create form. */
-  addPhraseDraft?: PhraseFormValues | null;
+  addPhraseDraft?: ScenePhraseDraft | null;
   flashId: string | null;
   interactionMode: InteractionMode;
   sceneId: string;
@@ -57,7 +53,7 @@ interface ViewColumnProps {
   onPhraseDelete: (id: string) => void;
   onAddPhrase: () => void;
   onAddPhraseClose: () => void;
-  onAddPhraseDiscard: (draft: PhraseFormValues) => void;
+  onAddPhraseDiscard: (draft: ScenePhraseDraft) => void;
   onError: (msg: string) => void;
 }
 
@@ -144,7 +140,7 @@ export function ViewColumn({
             </span>
             {/* The ungrouped bucket is synthetic — no move/delete, but naming
                 it (pencil) promotes it to a real sub-stage. */}
-            {!subStage && (
+            {!subStage && phrases.length > 0 && (
               <ActionCluster className={styles.subStageActions} reveal>
                 <IconButton
                   aria-label="命名未分组为子阶段"

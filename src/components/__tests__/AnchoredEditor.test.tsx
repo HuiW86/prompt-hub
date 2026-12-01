@@ -277,6 +277,53 @@ describe("AnchoredEditor — dismissal rules (ADR-025 子决策 2)", () => {
     expect(useToastStore.getState().action?.label).toBe("撤销");
   });
 
+  it("guards the original draft against a slow, rejected outside save and permits retry", async () => {
+    let rejectWrite!: (err: Error) => void;
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "update_alignment_phrase"
+        ? new Promise((_resolve, reject) => {
+            rejectWrite = reject;
+          })
+        : Promise.resolve({ ok: true }),
+    );
+    const nextAction = vi.fn();
+    render(
+      <>
+        <AlignmentPhrases />
+        <button onClick={nextAction}>切换工作区</button>
+      </>,
+    );
+    fireEvent.click(screen.getByLabelText("编辑 默认协议"));
+    const field = screen.getByPlaceholderText("名称");
+    fireEvent.change(field, { target: { value: "不能丢" } });
+    const next = screen.getByRole("button", { name: "切换工作区" });
+    fireEvent.pointerDown(next);
+    expect(screen.getByRole("status")).toHaveTextContent("保存中");
+    expect(field).toBeDisabled();
+    fireEvent.click(next);
+    fireEvent.pointerDown(next);
+    fireEvent.click(next);
+    expect(nextAction).not.toHaveBeenCalled();
+    expect(
+      invokeMock.mock.calls.filter(
+        ([cmd]) => cmd === "update_alignment_phrase",
+      ),
+    ).toHaveLength(1);
+    await act(async () => rejectWrite(new Error("database is locked")));
+    expect(field).toBeEnabled();
+    expect(field).toHaveValue("不能丢");
+
+    invokeMock.mockResolvedValue({ ok: true });
+    // On the retry the write completes between pointerdown and click: the
+    // original click is still trusted in WebKit and reaches its target once.
+    await act(async () => {
+      fireEvent.pointerDown(next);
+    });
+    expect(screen.queryByPlaceholderText("名称")).toBeNull();
+    fireEvent.click(next);
+    expect(nextAction).toHaveBeenCalledTimes(1);
+  });
+
   it("reports a save that fails on the way out", async () => {
     // A SQLite-flavoured reject, i.e. the debug-noise class that toUserMessage
     // deliberately replaces with the caller's actionable fallback.

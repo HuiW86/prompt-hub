@@ -41,7 +41,11 @@ const KIND_LABEL: Record<AssetKind, string> = {
 
 type LoadPhase = "loading" | "ready" | "error";
 
-export function TrashSection() {
+export function TrashSection({
+  onBusyChange,
+}: {
+  onBusyChange: (busy: boolean) => void;
+}) {
   const restoreAsset = usePromptStore((s) => s.restoreAsset);
   const showToast = useToastStore((s) => s.show);
   const showError = useToastStore((s) => s.showError);
@@ -91,6 +95,7 @@ export function TrashSection() {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     setBusy(true);
+    onBusyChange(true);
     setStatus(null);
     try {
       // The store action, not a bare ipc call: putting a row back also re-syncs
@@ -109,7 +114,10 @@ export function TrashSection() {
       // may have left for a reason we did not cause.
       await load();
       inFlightRef.current = false;
-      if (liveRef.current) setBusy(false);
+      if (liveRef.current) {
+        setBusy(false);
+        onBusyChange(false);
+      }
     }
   }
 
@@ -117,6 +125,7 @@ export function TrashSection() {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     setBusy(true);
+    onBusyChange(true);
     // Disarm before the await: this is the only irreversible action left in the
     // app, and an armed 确认 sitting on screen through a round-trip is an
     // invitation to press it again.
@@ -136,7 +145,10 @@ export function TrashSection() {
     } finally {
       await load();
       inFlightRef.current = false;
-      if (liveRef.current) setBusy(false);
+      if (liveRef.current) {
+        setBusy(false);
+        onBusyChange(false);
+      }
     }
   }
 
@@ -226,7 +238,7 @@ export function TrashSection() {
       </span>
 
       {status ? (
-        <div className={styles.status}>
+        <div className={styles.status} role="status">
           <span>{status}</span>
         </div>
       ) : null}

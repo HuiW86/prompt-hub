@@ -11,6 +11,7 @@ import {
   selectIsSearching,
   useSearchStore,
 } from "../stores/searchStore";
+import { hasOpenDialog, isComposingKey } from "../utils/platform";
 import { buildAlignmentCopyText } from "../utils/alignmentCopyText";
 
 import styles from "./SearchOverlay.module.css";
@@ -131,7 +132,7 @@ export function SearchOverlay() {
       // those keys belong to the IME candidate picker. e.isComposing is the
       // standard signal; keyCode 229 covers older webviews that report it
       // without setting isComposing.
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.defaultPrevented || isComposingKey(e) || hasOpenDialog()) return;
       // ESC always handled here when overlay is up — App.tsx defers to us via
       // an isSearching check so the window doesn't hide on the first ESC.
       if (e.key === "Escape") {
@@ -142,6 +143,17 @@ export function SearchOverlay() {
       // Otherwise require zero modifiers so Shift-arrow text selection, ⌘K,
       // and Cmd/Ctrl shortcuts on other handlers continue to work.
       if (e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
+      // Search keeps virtual focus on its combobox. Enter on a toolbar button
+      // must activate that button, even while results are still on screen.
+      if (
+        e.target instanceof Element &&
+        e.target !== document.body &&
+        !e.target.matches(
+          `[role="combobox"][aria-controls="${SEARCH_LISTBOX_ID}"]`,
+        )
+      )
+        return;
+      if (flatItems.length === 0) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
         const cur = useSearchStore.getState().selectedIndex;
@@ -151,7 +163,6 @@ export function SearchOverlay() {
         const cur = useSearchStore.getState().selectedIndex;
         setSelectedIndex(Math.max(0, cur - 1));
       } else if (e.key === "Enter") {
-        if (flatItems.length === 0) return;
         e.preventDefault();
         const sel = useSearchStore.getState().selectedIndex;
         triggerCopy(flatItems[sel] ?? flatItems[0]);

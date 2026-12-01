@@ -211,6 +211,40 @@ describe("SkillPanel", () => {
     );
   });
 
+  it("leaves Enter and Space on action buttons to the focused button", async () => {
+    render(<SkillPanel />);
+    await screen.findByText("EDL");
+    const input = screen.getByLabelText("筛选技能");
+    fireEvent.change(input, { target: { value: "EDL" } });
+    const source = screen.getByRole("button", { name: /复制源地址/ });
+    const importButton = screen.getByRole("button", { name: /导入技能索引/ });
+    for (const button of [source, importButton]) {
+      button.focus();
+      expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+      expect(fireEvent.keyDown(button, { key: " " })).toBe(true);
+      expect(document.activeElement).toBe(button);
+    }
+    expect(writeText()).not.toHaveBeenCalled();
+    expect(useSkillStore.getState().query).toBe("EDL");
+  });
+
+  it("does not copy when WebKit delivers the IME confirm key as code 229", async () => {
+    render(<SkillPanel />);
+    await screen.findByText("EDL");
+    const input = screen.getByLabelText("筛选技能");
+    fireEvent.change(input, { target: { value: "EDL" } });
+    expect(fireEvent.keyDown(input, { key: "Enter", keyCode: 229 })).toBe(true);
+    expect(writeText()).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed read without asking for a replacement index", async () => {
+    invokeMock.mockRejectedValueOnce(new Error("读取失败"));
+    render(<SkillPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "重试" }));
+    await screen.findByText("EDL");
+    expect(openMock).not.toHaveBeenCalled();
+  });
+
   it("⇧↵ copies the source address and records nothing", async () => {
     render(<SkillPanel />);
     await screen.findByText("EDL");

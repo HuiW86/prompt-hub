@@ -511,6 +511,31 @@ describe("Dashboard click → IPC flow", () => {
     ).toBe(hidesBefore);
   });
 
+  it("keeps a phase shortcut inside an open settings dialog", async () => {
+    render(<App />);
+    await screen.findByRole("button", { name: "借力最优解" });
+    useSettingsStore.getState().openSettings();
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(dialog, { key: "1", metaKey: true });
+    expect(useAppStore.getState().activePhaseId).toBeNull();
+    expect(findRecordUsageInputs()).toHaveLength(0);
+    expect(useSettingsStore.getState().settingsOpen).toBe(true);
+  });
+
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    "leaves Escape and phase shortcuts to the input method (%o)",
+    async (composition) => {
+      render(<App />);
+      await screen.findByRole("button", { name: "借力最优解" });
+      fireEvent.keyDown(document, { key: "Escape", ...composition });
+      fireEvent.keyDown(document, { key: "1", metaKey: true, ...composition });
+      expect(invokeMock.mock.calls.some(([cmd]) => cmd === "hide_window")).toBe(
+        false,
+      );
+      expect(useAppStore.getState().activePhaseId).toBeNull();
+    },
+  );
+
   it("⌘1 selects the first visible phase and records phase_bar usage", async () => {
     render(<App />);
     await screen.findByRole("button", { name: "借力最优解" });

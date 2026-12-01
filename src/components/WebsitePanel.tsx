@@ -15,7 +15,11 @@ import { ipc } from "../ipc";
 import type { Website, WebsiteGroup, WebsiteInput } from "../ipc/types";
 import { useToastStore } from "../stores/toastStore";
 import { useWebsiteStore } from "../stores/websiteStore";
-import { isPrimaryModifier } from "../utils/platform";
+import {
+  hasOpenDialog,
+  isComposingKey,
+  isPrimaryModifier,
+} from "../utils/platform";
 import { toUserMessage } from "../utils/errorMessage";
 import {
   AnchoredEditor,
@@ -60,6 +64,7 @@ export function WebsitePanel() {
   const [formGroupId, setFormGroupId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -67,6 +72,7 @@ export function WebsitePanel() {
   }, [loaded, refresh]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || isComposingKey(e) || hasOpenDialog()) return;
       if (
         !form &&
         isPrimaryModifier(e) &&
@@ -114,18 +120,32 @@ export function WebsitePanel() {
       next.kind === "website" ? (next.site?.groupId ?? groupId) : null,
     );
   };
+  const isFormDirty = () => {
+    if (!form) return false;
+    if (form.kind === "group") return name.trim() !== (form.group?.name ?? "");
+    const site = form.site;
+    return (
+      name.trim() !== (site?.name ?? "") ||
+      url.trim() !== (site?.url ?? "") ||
+      description.trim() !== (site?.description ?? "") ||
+      formGroupId !== (site?.groupId ?? groupId)
+    );
+  };
   const save = async () => {
-    if (!form || busy) return;
+    if (!form || useWebsiteStore.getState().busy) return;
     if (!name.trim()) {
       setFormError("请输入名称");
+      nameRef.current?.focus();
       return;
     }
+    let write: () => Promise<void>;
     if (form.kind === "website") {
       let parsed: URL;
       try {
         parsed = new URL(url.trim());
       } catch {
         setFormError("请输入完整网址，例如 https://example.com");
+        urlRef.current?.focus();
         return;
       }
       if (
@@ -135,6 +155,7 @@ export function WebsitePanel() {
         parsed.password
       ) {
         setFormError("只支持不含账号密码的 HTTP(S) 网址");
+        urlRef.current?.focus();
         return;
       }
       const input: WebsiteInput = {
@@ -144,14 +165,17 @@ export function WebsitePanel() {
         description: description.trim(),
         groupId: formGroupId,
       };
-      if (await run(() => ipc.saveWebsite(input), "网站已保存")) setForm(null);
-    } else if (
-      await run(
-        () => ipc.saveWebsiteGroup(form.group?.id ?? null, name.trim()),
-        "分组已保存",
-      )
-    )
+      write = () => ipc.saveWebsite(input);
+    } else {
+      write = () => ipc.saveWebsiteGroup(form.group?.id ?? null, name.trim());
+    }
+    setFormError(null);
+    await run(async () => {
+      await write();
+      // A failed refresh must not leave an already-created row open for insertion again.
       setForm(null);
+      show(form.kind === "website" ? "网站已保存" : "分组已保存");
+    });
   };
   const deleteSite = async (site: Website) => {
     if (!(await run(() => ipc.deleteWebsite(site.id)))) return;
@@ -460,8 +484,14 @@ export function WebsitePanel() {
           anchor={form.anchor}
           ariaLabel={form.kind === "website" ? "编辑网站" : "编辑分组"}
           initialFocus={nameRef}
-          onDismiss={() => {
-            if (busy) return false;
+          onDismiss={(reason) => {
+            if (useWebsiteStore.getState().busy) return false;
+            if (reason === "outside" && isFormDirty()) {
+              // Keep the draft mounted until the write succeeds. Refusing the
+              // click also stops another edit button from replacing this form.
+              void save();
+              return false;
+            }
             setForm(null);
             return true;
           }}
@@ -480,6 +510,7 @@ export function WebsitePanel() {
               名称
               <Input
                 ref={nameRef}
+                disabled={busy}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={120}
@@ -490,6 +521,8 @@ export function WebsitePanel() {
                 <label>
                   网址
                   <Input
+                    ref={urlRef}
+                    disabled={busy}
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                     placeholder="https://example.com"
@@ -499,6 +532,7 @@ export function WebsitePanel() {
                 <label>
                   说明（可选）
                   <EditorInput
+                    disabled={busy}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     maxLength={2000}
@@ -507,6 +541,7 @@ export function WebsitePanel() {
                 <label>
                   分组
                   <select
+                    disabled={busy}
                     value={formGroupId ?? ""}
                     onChange={(e) => setFormGroupId(e.target.value || null)}
                   >

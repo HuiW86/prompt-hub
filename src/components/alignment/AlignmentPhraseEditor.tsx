@@ -27,6 +27,10 @@ const MANAGE_KEY = "__manage__";
 /** The three coordinate columns, as the editor drafts them. */
 type CoordinateDraft = Pick<AlignmentPhrase, "layerId" | "domainId" | "modeId">;
 
+export interface AlignmentCreateDraft extends PhraseFormValues {
+  coordinates: CoordinateDraft;
+}
+
 const FIELD_OF: Record<AxisKind, keyof CoordinateDraft> = {
   layer: "layerId",
   domain: "domainId",
@@ -80,11 +84,11 @@ interface AlignmentPhraseEditorProps {
   phrase: AlignmentPhrase | null;
   /** Trigger element the panel pins to (the chip, or the ghost add button). */
   anchor: HTMLElement | null;
-  /** Name/content of a discarded create draft the undo toast put back. */
-  initialDraft?: PhraseFormValues | null;
+  /** Values of a discarded create draft the undo toast put back. */
+  initialDraft?: AlignmentCreateDraft | null;
   onSubmit: (values: AlignmentPhraseSubmit) => Promise<void>;
   onClose: () => void;
-  onDiscard?: (draft: PhraseFormValues) => void;
+  onDiscard?: (draft: AlignmentCreateDraft) => void;
 }
 
 /**
@@ -124,7 +128,7 @@ export function AlignmentPhraseEditor({
           domainId: phrase.domainId,
           modeId: phrase.modeId,
         }
-      : EMPTY_DRAFT,
+      : (initialDraft?.coordinates ?? EMPTY_DRAFT),
   );
   // Which axis's value list is expanded inside this same panel; only ever one.
   const [managingAxis, setManagingAxis] = useState<AxisKind | null>(null);
@@ -153,12 +157,7 @@ export function AlignmentPhraseEditor({
       )
     : EMPTY_DRAFT;
 
-  // Only edit mode needs this. A create form with both text fields filled is
-  // already dirty against its empty baseline, and one that is not cannot be
-  // saved at all — so coordinates can never be the sole reason a creation is
-  // savable, and counting them would only mislabel an empty draft as worth an
-  // undo toast (see PhraseFormEditor's `extraDirty`).
-  const coordinatesDirty = phrase != null && !sameDraft(normalized, persisted);
+  const coordinatesDirty = !sameDraft(normalized, persisted);
 
   const handleSubmit = async ({ name, content }: PhraseFormValues) => {
     // Same predicate the form uses for its own dirty verdict — both compare the
@@ -245,7 +244,11 @@ export function AlignmentPhraseEditor({
       onClose={onClose}
       // Only a creation has nothing to fall back on; an edit's original row is
       // still in the DB (ADR-025 子决策 2 的规则表 last row).
-      onDiscard={phrase ? undefined : onDiscard}
+      onDiscard={
+        phrase
+          ? undefined
+          : (values) => onDiscard?.({ ...values, coordinates: normalized })
+      }
       // A function so the note field can see the live body. Note that
       // `contentDirty` is NOT folded into `extraDirty`: a note typed against an
       // untouched body is not a change worth saving, and counting it would make

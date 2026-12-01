@@ -45,7 +45,9 @@ export function UpdaterBanner() {
   if (status === "available") {
     return (
       <div className={styles.banner} role="region" aria-label="发现新版本">
-        <span className={styles.msg}>发现新版本 {availableVersion}</span>
+        <span className={styles.msg}>
+          发现新版本 {availableVersion}，安装后将重启应用
+        </span>
         <span className={styles.actions}>
           <button className={styles.primary} onClick={downloadAndInstall}>
             下载并安装

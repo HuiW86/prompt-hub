@@ -26,6 +26,7 @@ import { alignmentUsageSource } from "../ipc/usageSource";
 import {
   AlignmentPhraseEditor,
   type AlignmentPhraseSubmit,
+  type AlignmentCreateDraft,
 } from "./alignment/AlignmentPhraseEditor";
 import { ActionCluster, IconButton } from "./primitives";
 import primitiveStyles from "./primitives/primitives.module.css";
@@ -70,10 +71,8 @@ export function AlignmentPhrases() {
   const [adding, setAdding] = useState(false);
   // A discarded creation draft, restored by the undo toast (ADR-025 子决策 2).
   // Edits need no equivalent — the original row is still in the DB.
-  const [restoredDraft, setRestoredDraft] = useState<{
-    name: string;
-    content: string;
-  } | null>(null);
+  const [restoredDraft, setRestoredDraft] =
+    useState<AlignmentCreateDraft | null>(null);
 
   // ADR-025 子决策 1: the editor now floats above its trigger instead of
   // replacing it, so the chip has to stay mounted and hand over its element.
@@ -164,10 +163,11 @@ export function AlignmentPhrases() {
   // Abandoning a dirty create form (Esc or 取消) throws away text that exists
   // nowhere else, so the toast carries the only route back to it (ADR-025
   // 子决策 2).
-  const handleDiscardDraft = (draft: { name: string; content: string }) => {
+  const handleDiscardDraft = (draft: AlignmentCreateDraft) => {
     showWithAction("已放弃草稿", {
       label: "撤销",
       onClick: () => {
+        useAppStore.getState().setActivePhase(activePhaseId);
         setRestoredDraft(draft);
         setAdding(true);
       },

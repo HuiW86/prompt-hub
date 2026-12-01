@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { isComposingKey } from "../../utils/platform";
 import { ActionCluster, Button, Input } from "../primitives";
 
 import styles from "../ScenePanel.module.css";
@@ -34,9 +35,14 @@ export function InlineNameEditor({
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Escape") onCancel();
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            if (isComposingKey(e.nativeEvent)) return;
+            e.preventDefault();
+            onCancel();
+          }
           if (e.key === "Enter") {
-            if (e.nativeEvent.isComposing) return;
+            if (isComposingKey(e.nativeEvent)) return;
             e.preventDefault();
             if (value.trim().length > 0) onSave(value);
           }

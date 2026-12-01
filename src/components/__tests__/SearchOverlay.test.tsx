@@ -320,6 +320,21 @@ describe("SearchOverlay keyboard navigation", () => {
     expect(options[1].getAttribute("aria-selected")).toBe("false");
   });
 
+  it("leaves Enter and arrow keys to a focused button outside search", () => {
+    setupTwoMacros();
+    render(
+      <>
+        <button>设置</button>
+        <SearchOverlay />
+      </>,
+    );
+    const button = screen.getByRole("button", { name: "设置" });
+    button.focus();
+    expect(fireEvent.keyDown(button, { key: "ArrowDown" })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    expect(useSearchStore.getState().selectedIndex).toBe(0);
+  });
+
   it("Enter during IME composition does NOT trigger record_usage", () => {
     setupTwoMacros();
     render(<SearchOverlay />);

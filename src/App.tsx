@@ -13,7 +13,11 @@ import { startWakeListener, useSessionStore } from "./stores/sessionStore";
 import { selectIsSearching, useSearchStore } from "./stores/searchStore";
 import { DEFAULT_FONT_SCALE, useSettingsStore } from "./stores/settingsStore";
 import { useUpdaterStore } from "./stores/updaterStore";
-import { isPrimaryModifier } from "./utils/platform";
+import {
+  hasOpenDialog,
+  isComposingKey,
+  isPrimaryModifier,
+} from "./utils/platform";
 
 function App() {
   const refreshAll = usePromptStore((s) => s.refreshAll);
@@ -134,14 +138,14 @@ function App() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || e.defaultPrevented || isComposingKey(e)) return;
       // A held key auto-repeats. The first keydown may have been consumed by
       // whoever owned the screen (settings modal / anchored editor close and
       // drop their capture listener on that very press); the repeats that
       // follow are not a fresh "hide the dashboard" intent, so never act on
       // them — otherwise holding Escape a beat too long closes the modal AND
       // hides the window.
-      if (e.repeat) return;
+      if (e.repeat || hasOpenDialog()) return;
       // ESC routing: when the search overlay is up (isSearching = query has
       // content), SearchOverlay's document keydown listener will clear the
       // query and "exit search". App's job is only to hide the window when
@@ -193,6 +197,8 @@ function App() {
       // All later listeners early-return on non-matching modifiers so the
       // ordering does not produce double-fires.
       if (
+        e.defaultPrevented ||
+        isComposingKey(e) ||
         !isPrimaryModifier(e) ||
         e.shiftKey ||
         e.altKey ||
@@ -202,7 +208,12 @@ function App() {
       }
       // The panorama never claims ⌘ combos, so ⌘1–9 switches phase (and copies
       // its default) there exactly as in the organize workspace.
-      if (useAppStore.getState().workspace === "websites") return;
+      if (
+        e.repeat ||
+        hasOpenDialog() ||
+        useAppStore.getState().workspace === "websites"
+      )
+        return;
       // Walk the visible phase list (after hiddenPhaseIds filter) so ⌘N maps
       // 1:1 to the keycap shown in PhaseBar — otherwise ⌘1 could land on a
       // hidden phase.

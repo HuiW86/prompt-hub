@@ -379,6 +379,27 @@ describe("AlignmentPhrases — coordinate selectors in the editor (ADR-029)", ()
     ).toHaveLength(3);
   });
 
+  it("undo restores a new phrase with its coordinates in its original phase", () => {
+    render(<AlignmentPhrases />);
+    fireEvent.click(screen.getByLabelText("新增对齐话术"));
+    fireEvent.change(screen.getByLabelText("层坐标"), {
+      target: { value: "axv-layer-path" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("名称"), {
+      target: { value: "草稿" },
+    });
+    const name = screen.getByPlaceholderText("名称");
+    fireEvent.keyDown(name, { key: "Escape", isComposing: true });
+    expect(name).toBeInTheDocument();
+    fireEvent.keyDown(name, { key: "Escape" });
+    expect(screen.queryByPlaceholderText("名称")).toBeNull();
+    act(() => useAppStore.getState().setActivePhase("phase-2"));
+    act(() => useToastStore.getState().action?.onClick());
+    expect(useAppStore.getState().activePhaseId).toBe("phase-1");
+    expect(screen.getByPlaceholderText("名称")).toHaveValue("草稿");
+    expect(screen.getByLabelText("层坐标")).toHaveValue("axv-layer-path");
+  });
+
   it("sends the picked coordinates and preserves kind / cueAxis", async () => {
     seedWithAxes([
       makePhrase({ id: "ap-1", kind: "cue", cueAxis: "layer", name: "换层" }),

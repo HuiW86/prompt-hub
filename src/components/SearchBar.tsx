@@ -9,7 +9,12 @@ import {
   selectIsSearching,
   useSearchStore,
 } from "../stores/searchStore";
-import { isPrimaryModifier, primaryModifierLabel } from "../utils/platform";
+import {
+  hasOpenDialog,
+  isComposingKey,
+  isPrimaryModifier,
+  primaryModifierLabel,
+} from "../utils/platform";
 
 import { Kbd } from "./primitives";
 import styles from "./SearchBar.module.css";
@@ -30,10 +35,13 @@ export function SearchBar() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (
+        e.defaultPrevented ||
+        isComposingKey(e) ||
         !isPrimaryModifier(e) ||
         e.shiftKey ||
         e.altKey ||
-        e.key.toLowerCase() !== "k"
+        e.key.toLowerCase() !== "k" ||
+        hasOpenDialog()
       ) {
         return;
       }

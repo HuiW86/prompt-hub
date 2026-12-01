@@ -418,6 +418,10 @@
 }
 
 /* ── EditorPanel — inline edit shell (§10.2.2) ───────────────────────── */
+.editorFields {
+  display: contents;
+}
+
 .editorPanel {
   display: flex;
   flex-direction: column;

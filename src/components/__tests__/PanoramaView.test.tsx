@@ -432,6 +432,14 @@ describe("PanoramaView", () => {
     expect(writeText()).not.toHaveBeenCalled();
   });
 
+  it("leaves the WebKit IME confirm event to the candidate picker", async () => {
+    await renderView();
+    const input = screen.getByLabelText("筛选");
+    fireEvent.change(input, { target: { value: "设" } });
+    expect(fireEvent.keyDown(input, { key: "Enter", keyCode: 229 })).toBe(true);
+    expect(writeText()).not.toHaveBeenCalled();
+  });
+
   it("ignores keys while the settings dialog is open", async () => {
     await renderView();
     useSettingsStore.setState({ settingsOpen: true });

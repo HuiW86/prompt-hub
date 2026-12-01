@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useRef, useState } from "react";
 
+import { isComposingKey } from "../utils/platform";
 import type { Scene } from "../ipc/types";
 
 import {
@@ -137,7 +138,7 @@ export function ScenePropertiesEditor({
   // first and clearing the draft is one of the levels it unwinds.
   const onRoleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
-      if (e.nativeEvent.isComposing) return;
+      if (isComposingKey(e.nativeEvent)) return;
       e.preventDefault();
       addRole();
     }

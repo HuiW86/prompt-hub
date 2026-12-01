@@ -174,6 +174,25 @@ describe("ScenePanel view mode — in-place structure + content editing", () => 
     ).toBeUndefined();
   });
 
+  it("Escape leaves a composing name intact, then cancels without reaching app shortcuts", () => {
+    render(<ScenePanel />);
+    fireEvent.click(screen.getByLabelText("重命名 生成"));
+    const field = screen.getByLabelText("子阶段名称");
+    fireEvent.change(field, { target: { value: "改名中" } });
+    const appShortcut = vi.fn();
+    document.addEventListener("keydown", appShortcut);
+    try {
+      fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+      expect(field).toHaveValue("改名中");
+      expect(field).toBeInTheDocument();
+      fireEvent.keyDown(field, { key: "Escape" });
+      expect(screen.queryByLabelText("子阶段名称")).toBeNull();
+      expect(appShortcut).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("keydown", appShortcut);
+    }
+  });
+
   it("后移 swaps a sub-stage with its neighbour via reorder_sub_stages", () => {
     render(<ScenePanel />);
     // 生成 (idx 0) can move right into 评审 (idx 1); the resulting id order swaps.
@@ -228,6 +247,45 @@ describe("ScenePanel view mode — in-place structure + content editing", () => 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     const call = invokeMock.mock.calls.find((c) => c[0] === "update_phrase");
     expect(call?.[1]).toMatchObject({ id: "phrase-1" });
+  });
+
+  it("saves an edit made only to the sub-stage on outside press", async () => {
+    render(<ScenePanel />);
+    fireEvent.click(screen.getByLabelText("编辑 设计导出模块"));
+    fireEvent.change(screen.getByLabelText("所属子阶段"), {
+      target: { value: "ss-review" },
+    });
+    await act(async () => {
+      fireEvent.pointerDown(document.body);
+    });
+    expect(
+      invokeMock.mock.calls.find(([cmd]) => cmd === "update_phrase")?.[1],
+    ).toMatchObject({ id: "phrase-1", subStageId: "ss-review" });
+  });
+
+  it("creates the first phrase directly in a scene without sub-stages", async () => {
+    usePromptStore.setState({
+      scenes: [{ ...scenes[0], subStages: [], phrases: [] }],
+    });
+    render(<ScenePanel />);
+    fireEvent.click(screen.getByLabelText("在未分组添加话术"));
+    expect(screen.queryByLabelText("所属子阶段")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("名称"), {
+      target: { value: "第一条" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("话术内容"), {
+      target: { value: "正文" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "新增" }));
+    });
+    expect(
+      invokeMock.mock.calls.find(([cmd]) => cmd === "create_phrase")?.[1],
+    ).toMatchObject({
+      sceneId: "scene-plan",
+      subStageId: null,
+      name: "第一条",
+    });
   });
 
   it("Cmd/Ctrl+Enter mid-IME-composition does not commit a phrase edit", () => {
@@ -344,7 +402,17 @@ describe("ScenePanel view mode — in-place structure + content editing", () => 
     // ADR-025 P1-b: this column's create form is anchored now, so 子决策 2 的
     // 规则表 applies — a creation abandoned by Escape exists nowhere else, and
     // the toast carries the only route back to it. Restoring must re-open the
-    // SAME column, or an undone draft would silently change sub-stage.
+    // SAME column and keep the selected destination even after a scene switch.
+    usePromptStore.setState({
+      scenes: [
+        ...twoPhrase,
+        {
+          scene: { ...scenes[0].scene, id: "other", name: "其他场景" },
+          subStages: [],
+          phrases: [],
+        },
+      ],
+    });
     render(<ScenePanel />);
     fireEvent.click(screen.getByLabelText("在 生成 添加话术"));
     fireEvent.change(screen.getByPlaceholderText("名称"), {
@@ -354,6 +422,9 @@ describe("ScenePanel view mode — in-place structure + content editing", () => 
       target: { value: "草稿内容" },
     });
 
+    fireEvent.change(screen.getByLabelText("所属子阶段"), {
+      target: { value: "ss-review" },
+    });
     fireEvent.keyDown(document, { key: "Escape", bubbles: true });
     expect(screen.queryByRole("group", { name: "新增话术" })).toBeNull();
     expect(
@@ -362,11 +433,12 @@ describe("ScenePanel view mode — in-place structure + content editing", () => 
 
     const undo = useToastStore.getState().action;
     expect(undo?.label).toBe("撤销");
+    fireEvent.click(screen.getByRole("button", { name: /^其他场景/ }));
     act(() => undo?.onClick());
 
     expect(screen.getByPlaceholderText("名称")).toHaveValue("草稿名");
     expect(screen.getByPlaceholderText("话术内容")).toHaveValue("草稿内容");
-    expect(screen.getByLabelText("所属子阶段")).toHaveValue("ss-generate");
+    expect(screen.getByLabelText("所属子阶段")).toHaveValue("ss-review");
   });
 
   it("editing a phrase shows a success toast (A1-07)", async () => {
@@ -836,6 +908,20 @@ describe("ScenePanel drafts view — roving nav reaches draft actions", () => {
     invokeMock.mockResolvedValue({ ok: true });
   });
 
+  it("opens pending drafts without requiring a scene and offers the first scene when the inbox drains", () => {
+    usePromptStore.setState({ scenes: [] });
+    render(<ScenePanel />);
+    expect(screen.getByLabelText("草稿收件箱，1 条待审")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByText(draft.name)).toBeInTheDocument();
+    act(() => usePromptStore.setState({ drafts: [], pendingDraftCount: 0 }));
+    expect(
+      screen.getByRole("button", { name: "创建第一个场景" }),
+    ).toBeInTheDocument();
+  });
+
   it("arrow keys walk from the draft tab into the first draft action button", () => {
     const { container } = render(<ScenePanel />);
     const region = container.querySelector(
@@ -1038,6 +1124,24 @@ describe("ScenePanel — switching to drafts resets open editors", () => {
     });
     invokeMock.mockReset();
     invokeMock.mockResolvedValue({ ok: true });
+  });
+
+  it("keeps the active scene editor when the inbox count refreshes after a badge visit", () => {
+    render(<ScenePanel />);
+    act(() => useAppStore.getState().requestDraftsView());
+    expect(screen.getByText(draft.name)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^方案设计/ }));
+    fireEvent.click(screen.getByLabelText("编辑 设计导出模块"));
+    const name = screen.getByPlaceholderText("名称");
+    fireEvent.change(name, { target: { value: "还在写" } });
+    act(() =>
+      usePromptStore.setState({
+        drafts: [draft, { ...draft, id: "second" }],
+        pendingDraftCount: 2,
+      }),
+    );
+    expect(name).toBeInTheDocument();
+    expect(name).toHaveValue("还在写");
   });
 
   it("activating the drafts tab closes an open properties panel", () => {

@@ -1,4 +1,3 @@
-import { useWebsiteStore } from "../stores/websiteStore";
 // Alias open/confirm: their bare names collide with the window.open / window.confirm
 // globals, which shadows the plugin imports in some bundler/test transforms.
 import {
@@ -18,6 +17,8 @@ import {
   type ThemeMode,
   useSettingsStore,
 } from "../stores/settingsStore";
+import { usePanoramaStore } from "../stores/panoramaStore";
+import { useWebsiteStore } from "../stores/websiteStore";
 import { usePromptStore } from "../stores/promptStore";
 import { useToastStore } from "../stores/toastStore";
 import { useUpdaterStore } from "../stores/updaterStore";
@@ -162,8 +163,11 @@ export function SettingsModal() {
   const navRef = useSegmentThumb<HTMLElement>(tab);
   // Guards the export/import buttons against re-entry while a dialog or the
   // file I/O is in flight, and carries the last data-tab status line.
-  const [dataBusy, setDataBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [trashBusy, setTrashBusy] = useState(false);
+  const dataBusy = backupBusy || trashBusy;
   const [dataStatus, setDataStatus] = useState<string | null>(null);
+  const [refreshReceipt, setRefreshReceipt] = useState<string | null>(null);
 
   // Mirror of dataBusy for the Escape listener, which is registered once per
   // open and must not be torn down (and re-run its initial-focus landing) every
@@ -180,7 +184,7 @@ export function SettingsModal() {
 
   const handleExport = async () => {
     if (dataBusy) return;
-    setDataBusy(true);
+    setBackupBusy(true);
     setDataStatus(null);
     try {
       const path = await saveDialog({
@@ -188,6 +192,7 @@ export function SettingsModal() {
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if (!path) return; // user cancelled
+      setDataStatus("正在导出备份…");
       await ipc.exportData(path);
       setDataStatus("已导出备份");
       showToast("已导出备份");
@@ -199,13 +204,46 @@ export function SettingsModal() {
         ),
       );
     } finally {
-      setDataBusy(false);
+      setBackupBusy(false);
+    }
+  };
+
+  const refreshImportedData = async (receipt: string) => {
+    setDataStatus("已导入，正在刷新界面…");
+    const [assets, websites, panorama] = await Promise.allSettled([
+      refreshAll(),
+      useWebsiteStore.getState().refreshIfLoaded(),
+      usePanoramaStore.getState().load(),
+    ]);
+    if (
+      assets.status === "rejected" ||
+      websites.status === "rejected" ||
+      panorama.status === "rejected" ||
+      usePromptStore.getState().loadState === "error" ||
+      !panorama.value
+    ) {
+      setRefreshReceipt(receipt);
+      setDataStatus(null);
+      return;
+    }
+    setRefreshReceipt(null);
+    setDataStatus(receipt);
+    showToast("已导入备份");
+  };
+
+  const retryRefresh = async () => {
+    if (dataBusy || !refreshReceipt) return;
+    setBackupBusy(true);
+    try {
+      await refreshImportedData(refreshReceipt);
+    } finally {
+      setBackupBusy(false);
     }
   };
 
   const handleImport = async () => {
     if (dataBusy) return;
-    setDataBusy(true);
+    setBackupBusy(true);
     setDataStatus(null);
     try {
       const selected = await openDialog({
@@ -216,10 +254,17 @@ export function SettingsModal() {
       const path = Array.isArray(selected) ? selected[0] : selected;
       if (!path) return; // user cancelled
       const ok = await confirmDialog(
-        "导入会清空当前全部资产数据并以备份内容整库替换，此操作不可撤销。确定继续？",
-        { title: "导入备份", kind: "warning" },
+        "提示词资产和废纸篓将被替换，提示词使用记录将被清空。若备份含常用网站，也会替换现有网站。技能索引、草稿和设置会保留。此操作无法撤销。",
+        {
+          title: "导入备份",
+          kind: "warning",
+          okLabel: "替换并导入",
+          cancelLabel: "取消",
+        },
       );
       if (!ok) return;
+      setRefreshReceipt(null);
+      setDataStatus("正在导入备份…");
       const summary = await ipc.importData(path);
       const total =
         summary.modifiers +
@@ -230,20 +275,18 @@ export function SettingsModal() {
         summary.phases +
         summary.alignmentPhrases +
         summary.compositions +
+        (summary.alignmentAxisValues ?? 0) +
+        (summary.panoramaPlacements ?? 0) +
         (summary.websites ?? 0) +
         (summary.websiteGroups ?? 0);
-      await refreshAll();
-      await useWebsiteStore.getState().refreshIfLoaded();
-      setDataStatus(
-        `已导入 ${total} 条记录${summary.websites == null ? "；旧备份未包含常用网站，现有网站已保留" : `（含 ${summary.websites} 个网站）`}`,
-      );
-      showToast("已导入备份");
+      const receipt = `已导入 ${total} 条记录${summary.websites == null ? "；旧备份未包含常用网站，现有网站已保留" : `（含 ${summary.websites} 个网站）`}`;
+      await refreshImportedData(receipt);
     } catch (err) {
       setDataStatus(
         toUserMessage(err, "导入失败：备份文件无法读取，请确认文件存在且完整"),
       );
     } finally {
-      setDataBusy(false);
+      setBackupBusy(false);
     }
   };
 
@@ -362,7 +405,7 @@ export function SettingsModal() {
 
   const statusLine =
     status === "available" && availableVersion
-      ? `发现新版本 ${availableVersion}`
+      ? `发现新版本 ${availableVersion}，安装后将重启应用`
       : (STATUS_TEXT[status] ?? "");
   const mod = primaryModifierLabel();
 
@@ -397,6 +440,7 @@ export function SettingsModal() {
               styles.navItem,
               tab === "appearance" && styles.active,
             )}
+            disabled={dataBusy}
             aria-current={tab === "appearance"}
             data-segment-active={tab === "appearance" ? "true" : undefined}
             onClick={() => setTab("appearance")}
@@ -407,6 +451,7 @@ export function SettingsModal() {
           <button
             type="button"
             className={cx(styles.navItem, tab === "hotkey" && styles.active)}
+            disabled={dataBusy}
             aria-current={tab === "hotkey"}
             data-segment-active={tab === "hotkey" ? "true" : undefined}
             onClick={() => setTab("hotkey")}
@@ -417,6 +462,7 @@ export function SettingsModal() {
           <button
             type="button"
             className={cx(styles.navItem, tab === "update" && styles.active)}
+            disabled={dataBusy}
             aria-current={tab === "update"}
             data-segment-active={tab === "update" ? "true" : undefined}
             onClick={() => setTab("update")}
@@ -427,6 +473,7 @@ export function SettingsModal() {
           <button
             type="button"
             className={cx(styles.navItem, tab === "data" && styles.active)}
+            disabled={dataBusy}
             aria-current={tab === "data"}
             data-segment-active={tab === "data" ? "true" : undefined}
             onClick={() => setTab("data")}
@@ -607,6 +654,7 @@ export function SettingsModal() {
                         className={cx(styles.toggle, enabled && styles.on)}
                         role="switch"
                         aria-checked={enabled}
+                        disabled={status === "downloading"}
                         aria-label="自动检查更新"
                         onClick={() =>
                           enabled ? declineOptIn() : acceptOptIn()
@@ -670,7 +718,7 @@ export function SettingsModal() {
                       {/* Export carries the trash too (product-spec §13.3
                           区域 9, ADR-028 子决策 6) — say so. */}
                       <span className={styles.rowHint}>
-                        全部资产（含废纸篓，不含使用记录）存为本地 JSON
+                        将提示词资产、废纸篓和常用网站存为本地 JSON
                       </span>
                     </div>
                     <div className={styles.rowControl}>
@@ -689,7 +737,7 @@ export function SettingsModal() {
                     <div className={styles.rowText}>
                       <span className={styles.rowLabel}>导入</span>
                       <span className={styles.rowHint}>
-                        用备份整库覆盖当前数据，不可撤销
+                        替换提示词资产并清空其使用记录
                       </span>
                     </div>
                     <div className={styles.rowControl}>
@@ -707,11 +755,23 @@ export function SettingsModal() {
                     </div>
                   </div>
                 </div>
-                {dataStatus ? (
-                  <div className={styles.statusRow}>
-                    <span>{dataStatus}</span>
+                {dataStatus && (
+                  <div className={styles.statusRow} role="status">
+                    {dataStatus}
                   </div>
-                ) : null}
+                )}
+                {refreshReceipt && !dataBusy && (
+                  <div className={styles.statusRow}>
+                    <span role="status">备份已导入，部分内容未能刷新。</span>
+                    <button
+                      type="button"
+                      className={styles.actionBtn}
+                      onClick={() => void retryRefresh()}
+                    >
+                      重新加载
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* ADR-028 P1. Mounted only under this tab, which is also what
@@ -719,7 +779,7 @@ export function SettingsModal() {
                   is opened, so it can never show a stale list — including the
                   item the user deleted seconds ago while the 撤销 toast is
                   still up. */}
-              <TrashSection />
+              {!backupBusy && <TrashSection onBusyChange={setTrashBusy} />}
             </div>
           )}
         </div>
