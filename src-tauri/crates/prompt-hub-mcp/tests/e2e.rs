@@ -169,7 +169,6 @@ async fn draft_crud_roundtrips_over_stdio() {
 }
 
 async fn draft_crud(service: RunningService<RoleClient, ()>) {
-
     // A real phase_id from the seed, fetched the way the model would.
     let (is_error, phases) = call(&service, "list_phases", json!({})).await;
     assert!(!is_error);
