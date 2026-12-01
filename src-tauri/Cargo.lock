@@ -2949,7 +2949,7 @@ dependencies = [
 
 [[package]]
 name = "prompt-hub"
-version = "0.2.7"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "log",
@@ -3116,6 +3116,7 @@ name = "repo-write"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "regex",
  "repo-core",
  "rusqlite",
  "serde",

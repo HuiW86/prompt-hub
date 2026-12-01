@@ -27,7 +27,12 @@ import { usePromptStore } from "../stores/promptStore";
 import motion from "../styles/motion.module.css";
 import { cx } from "../components/primitives/cx";
 
-import { SkillPanel, WebsitePanel } from "./workspacePanels";
+import {
+  SkillPanel,
+  WebsitePanel,
+  RoleHubPanel,
+  ResourceCenter,
+} from "./workspacePanels";
 
 import styles from "./Dashboard.module.css";
 
@@ -121,6 +126,10 @@ function DashboardContent() {
       >
         {workspace === "panorama" ? (
           <PanoramaView />
+        ) : workspace === "roles" || workspace === "resources" ? (
+          <Suspense fallback={<div className={styles.loading}>加载中…</div>}>
+            {workspace === "roles" ? <RoleHubPanel /> : <ResourceCenter />}
+          </Suspense>
         ) : workspace === "skills" ? (
           <Suspense fallback={<div className={styles.loading}>加载中…</div>}>
             <SkillPanel />

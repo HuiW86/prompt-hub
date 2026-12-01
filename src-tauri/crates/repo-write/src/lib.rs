@@ -8,6 +8,7 @@ pub mod modifiers;
 pub mod panorama;
 pub mod phrases;
 pub mod promote;
+pub mod role_hub;
 pub mod scenes;
 pub mod skills;
 mod soft_delete;

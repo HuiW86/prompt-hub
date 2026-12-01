@@ -11,6 +11,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { writeClipboard } from "../hooks/useClipboard";
 import { ipc } from "../ipc";
 import type { Website, WebsiteGroup, WebsiteInput } from "../ipc/types";
 import { useToastStore } from "../stores/toastStore";
@@ -68,8 +69,8 @@ export function WebsitePanel() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!loaded) void refresh().catch(() => {});
-  }, [loaded, refresh]);
+    void refresh().catch(() => {});
+  }, [refresh]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isComposingKey(e) || hasOpenDialog()) return;
@@ -189,6 +190,14 @@ export function WebsitePanel() {
   const restore = async (site: Website) => {
     await run(() => ipc.restoreWebsite(site.id), "已恢复网站");
   };
+  const copyUrl = async (site: Website) => {
+    try {
+      await writeClipboard(site.url);
+      show("已复制网址");
+    } catch (err) {
+      showError(toUserMessage(err, "复制失败"));
+    }
+  };
   const open = async (site: Website) => {
     try {
       await ipc.openWebsite(site.id);
@@ -271,40 +280,48 @@ export function WebsitePanel() {
             >
               {group.name}
             </button>
-            <button
-              className={styles.tiny}
-              aria-label={`编辑分组 ${group.name}`}
-              title="编辑分组"
-              onClick={(e) =>
-                openForm({ kind: "group", anchor: e.currentTarget, group })
-              }
-            >
-              <Pencil size={12} />
-            </button>
-            <button
-              className={styles.tiny}
-              disabled={busy || index === 0}
-              aria-label={`上移分组 ${group.name}`}
-              onClick={() => void moveGroup(group, -1)}
-            >
-              <ArrowUp size={12} />
-            </button>
-            <button
-              className={styles.tiny}
-              disabled={busy || index === library.groups.length - 1}
-              aria-label={`下移分组 ${group.name}`}
-              onClick={() => void moveGroup(group, 1)}
-            >
-              <ArrowDown size={12} />
-            </button>
+            {!library.readOnly && (
+              <>
+                <button
+                  className={styles.tiny}
+                  aria-label={`编辑分组 ${group.name}`}
+                  title="编辑分组"
+                  onClick={(e) =>
+                    openForm({ kind: "group", anchor: e.currentTarget, group })
+                  }
+                >
+                  <Pencil size={12} />
+                </button>
+                <button
+                  className={styles.tiny}
+                  disabled={busy || index === 0}
+                  aria-label={`上移分组 ${group.name}`}
+                  onClick={() => void moveGroup(group, -1)}
+                >
+                  <ArrowUp size={12} />
+                </button>
+                <button
+                  className={styles.tiny}
+                  disabled={busy || index === library.groups.length - 1}
+                  aria-label={`下移分组 ${group.name}`}
+                  onClick={() => void moveGroup(group, 1)}
+                >
+                  <ArrowDown size={12} />
+                </button>
+              </>
+            )}
           </div>
         ))}
-        <button
-          className={styles.addGroup}
-          onClick={(e) => openForm({ kind: "group", anchor: e.currentTarget })}
-        >
-          <FolderPlus size={14} /> 新建分组
-        </button>
+        {!library.readOnly && (
+          <button
+            className={styles.addGroup}
+            onClick={(e) =>
+              openForm({ kind: "group", anchor: e.currentTarget })
+            }
+          >
+            <FolderPlus size={14} /> 新建分组
+          </button>
+        )}
         <div className={styles.sideFooter}>
           <button
             className={trash ? styles.selected : styles.groupButton}
@@ -321,7 +338,11 @@ export function WebsitePanel() {
             <div className={styles.eyebrow}>WEBSITE LIBRARY</div>
             <h1>{trash ? "已删除" : (visibleGroup?.name ?? "常用网站")}</h1>
             <p>
-              {trash ? "可随时恢复删除的网站" : "把常去的地方放在顺手的位置"}
+              {library.readOnly
+                ? "网站已与资源中心核对，可在此打开或复制。"
+                : trash
+                  ? "可随时恢复删除的网站"
+                  : "把常去的地方放在顺手的位置"}
             </p>
           </div>
           <div className={styles.actions}>
@@ -336,7 +357,7 @@ export function WebsitePanel() {
                 aria-label="搜索网站"
               />
             </label>
-            {!trash && (
+            {!trash && !library.readOnly && (
               <Button
                 intent="primary"
                 onClick={(e) =>
@@ -364,10 +385,14 @@ export function WebsitePanel() {
                 ? "这里还没有已删除的网站"
                 : normalized
                   ? "没有匹配的网站"
-                  : "把第一个常用网站放在这里"}
+                  : library.readOnly
+                    ? "还没有本机网站"
+                    : "把第一个常用网站放在这里"}
             </strong>
             <span>
-              {!trash && !normalized ? "添加后即可从这里快速打开" : ""}
+              {!trash && !normalized && !library.readOnly
+                ? "添加后即可从这里快速打开"
+                : ""}
             </span>
           </div>
         ) : (
@@ -393,59 +418,78 @@ export function WebsitePanel() {
                     </span>
                   </div>
                   {trash ? (
-                    <Button
-                      intent="subtle"
-                      disabled={busy}
-                      onClick={() => void restore(site)}
-                    >
-                      <RotateCcw size={14} /> 恢复
-                    </Button>
+                    library.readOnly ? (
+                      <Button onClick={() => void copyUrl(site)}>
+                        复制网址
+                      </Button>
+                    ) : (
+                      <Button
+                        intent="subtle"
+                        disabled={busy}
+                        onClick={() => void restore(site)}
+                      >
+                        <RotateCcw size={14} /> 恢复
+                      </Button>
+                    )
                   ) : (
                     <div className={styles.cardActions}>
-                      <button
-                        className={styles.tiny}
-                        disabled={busy || index === 0 || Boolean(normalized)}
-                        title={normalized ? "清除搜索后排序" : "上移"}
-                        aria-label={`上移 ${site.name}`}
-                        onClick={() => void moveSite(site, -1)}
+                      {!library.readOnly && (
+                        <>
+                          <button
+                            className={styles.tiny}
+                            disabled={
+                              busy || index === 0 || Boolean(normalized)
+                            }
+                            title={normalized ? "清除搜索后排序" : "上移"}
+                            aria-label={`上移 ${site.name}`}
+                            onClick={() => void moveSite(site, -1)}
+                          >
+                            <ArrowUp size={14} />
+                          </button>
+                          <button
+                            className={styles.tiny}
+                            disabled={
+                              busy ||
+                              index === peers.length - 1 ||
+                              Boolean(normalized)
+                            }
+                            title={normalized ? "清除搜索后排序" : "下移"}
+                            aria-label={`下移 ${site.name}`}
+                            onClick={() => void moveSite(site, 1)}
+                          >
+                            <ArrowDown size={14} />
+                          </button>
+                          <button
+                            className={styles.tiny}
+                            disabled={busy}
+                            aria-label={`编辑 ${site.name}`}
+                            onClick={(e) =>
+                              openForm({
+                                kind: "website",
+                                anchor: e.currentTarget,
+                                site,
+                              })
+                            }
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            className={styles.tiny}
+                            disabled={busy}
+                            aria-label={`删除 ${site.name}`}
+                            onClick={() => void deleteSite(site)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </>
+                      )}
+                      <Button
+                        intent="subtle"
+                        aria-label={`复制网址 ${site.name}`}
+                        onClick={() => void copyUrl(site)}
                       >
-                        <ArrowUp size={14} />
-                      </button>
-                      <button
-                        className={styles.tiny}
-                        disabled={
-                          busy ||
-                          index === peers.length - 1 ||
-                          Boolean(normalized)
-                        }
-                        title={normalized ? "清除搜索后排序" : "下移"}
-                        aria-label={`下移 ${site.name}`}
-                        onClick={() => void moveSite(site, 1)}
-                      >
-                        <ArrowDown size={14} />
-                      </button>
-                      <button
-                        className={styles.tiny}
-                        disabled={busy}
-                        aria-label={`编辑 ${site.name}`}
-                        onClick={(e) =>
-                          openForm({
-                            kind: "website",
-                            anchor: e.currentTarget,
-                            site,
-                          })
-                        }
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        className={styles.tiny}
-                        disabled={busy}
-                        aria-label={`删除 ${site.name}`}
-                        onClick={() => void deleteSite(site)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                        复制网址
+                      </Button>
                       <Button
                         intent="subtle"
                         disabled={busy}
@@ -460,7 +504,7 @@ export function WebsitePanel() {
             })}
           </div>
         )}
-        {!trash && visibleGroup && (
+        {!trash && visibleGroup && !library.readOnly && (
           <div className={styles.groupDanger}>
             <Button
               intent="ghost"
@@ -479,7 +523,7 @@ export function WebsitePanel() {
           </div>
         )}
       </div>
-      {form && (
+      {form && !library.readOnly && (
         <AnchoredEditor
           anchor={form.anchor}
           ariaLabel={form.kind === "website" ? "编辑网站" : "编辑分组"}

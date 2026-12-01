@@ -114,7 +114,8 @@ const invoked = new Set(
 // 73 → 77 with ADR-033 (skill index): `list_skills`, `import_skill_index`,
 // `record_skill_use`, `set_skill_pin`. No per-skill edit command — the text of
 // a skill is maintained in the index file, not in the app.
-const EXPECTED_COMMAND_COUNT = 77;
+// ADR-035: catalog read/import, resource usage/open, and legacy index ownership.
+const EXPECTED_COMMAND_COUNT = 82;
 
 describe("IPC contract — commands.rs / lib.rs / ipc/index.ts stay in sync", () => {
   it("exposes exactly the expected number of commands", () => {

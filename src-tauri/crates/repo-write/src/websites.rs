@@ -6,6 +6,45 @@ use repo_core::{RepoError, RepoResult};
 use rusqlite::{params, Connection};
 use std::collections::HashSet;
 
+/// Only desktop reads expose reconciliation state. Backups keep the original wire format.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebsiteWorkspace {
+    #[serde(flatten)]
+    library: WebsiteLibrary,
+    read_only: bool,
+}
+
+pub fn website_workspace(c: &Connection) -> RepoResult<WebsiteWorkspace> {
+    Ok(WebsiteWorkspace {
+        library: list_websites(c)?,
+        read_only: websites_reconciled(c)?,
+    })
+}
+
+fn websites_reconciled(c: &Connection) -> RepoResult<bool> {
+    Ok(c.query_row(
+        "SELECT EXISTS(SELECT 1 FROM role_hub_state WHERE singleton=1)
+         AND NOT EXISTS(
+             SELECT 1 FROM websites w LEFT JOIN website_groups g ON g.id=w.group_id
+             WHERE w.deleted_at IS NULL AND NOT EXISTS (
+                SELECT 1 FROM resources r WHERE r.active=1 AND r.kind='link'
+                AND r.local_website_id=w.id AND r.value=w.url
+                AND r.group_name=COALESCE(g.name,'')
+             )
+         )",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
+pub fn ensure_websites_editable(c: &Connection) -> RepoResult<()> {
+    if websites_reconciled(c)? {
+        return Err(RepoError::Other("网站已由资源中心管理，请更新索引".into()));
+    }
+    Ok(())
+}
+
 fn changed(n: usize) -> RepoResult<()> {
     if n == 0 {
         return Err(RepoError::Other(
@@ -176,6 +215,45 @@ mod tests {
         )
         .unwrap();
     }
+    #[test]
+    fn read_only_requires_import_and_exact_site_id_url_and_group() {
+        let (_dir, c) = conn();
+        save_website_group(&c, None, "工作").unwrap();
+        let group = list_websites(&c).unwrap().groups[0].id.clone();
+        add(&c, "A", Some(group));
+        let site = list_websites(&c).unwrap().websites.remove(0);
+        assert!(!websites_reconciled(&c).unwrap());
+        c.execute(
+            "INSERT INTO role_hub_state(singleton,imported) VALUES(1,'2026-12-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        assert!(!websites_reconciled(&c).unwrap());
+        c.execute(
+            "INSERT INTO resources(id,name,kind,value,group_name,local_website_id,active)
+             VALUES('r','资料','link',?1,'工作',?2,1)",
+            params![site.url, site.id],
+        )
+        .unwrap();
+        assert!(website_workspace(&c).unwrap().read_only);
+        assert!(ensure_websites_editable(&c).is_err());
+        for change in [
+            "local_website_id='wrong'",
+            "kind='text'",
+            "value='https://example.org/'",
+            "group_name='研究'",
+            "active=0",
+        ] {
+            c.execute_batch("SAVEPOINT mismatch").unwrap();
+            c.execute(&format!("UPDATE resources SET {change}"), [])
+                .unwrap();
+            assert!(ensure_websites_editable(&c).is_ok(), "{change}");
+            c.execute_batch("ROLLBACK TO mismatch; RELEASE mismatch")
+                .unwrap();
+        }
+        assert_eq!(list_websites(&c).unwrap().websites[0].url, site.url);
+    }
+
     #[test]
     fn websites_are_independent_ordered_and_recoverable() {
         let (_dir, c) = conn();

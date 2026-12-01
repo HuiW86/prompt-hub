@@ -103,6 +103,11 @@ const MIGRATIONS: &[Migration] = &[
         name: "0018_skills",
         sql: include_str!("../migrations/0018_skills.sql"),
     },
+    Migration {
+        target_version: 19,
+        name: "0019_role_hub",
+        sql: include_str!("../migrations/0019_role_hub.sql"),
+    },
 ];
 
 struct Migration {
@@ -139,6 +144,11 @@ pub fn open_and_migrate(path: &Path) -> RepoResult<Connection> {
     // process is mid-write on would come back SQLITE_BUSY instead of waiting.
     conn.busy_timeout(BUSY_TIMEOUT)?;
     quick_check(&conn)?;
+    let found: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let expected = latest_version();
+    if found > expected {
+        return Err(RepoError::SchemaVersionMismatch { found, expected });
+    }
     configure(&conn)?;
     // Snapshot into the backups/ dir next to the DB file before any migration
     // touches the schema. Fresh installs (no pending migrations) skip this.
@@ -1226,11 +1236,11 @@ mod tests {
             .expect("seed a placement");
         }
 
-        let conn = open_and_migrate(&path).expect("migrate v17 -> v18");
+        let conn = open_and_migrate(&path).expect("migrate from v17");
         let v: u32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
-        assert_eq!(v, 18, "0018 owns user_version 18");
+        assert_eq!(v, latest_version());
         let skills: i64 = conn
             .query_row("SELECT COUNT(*) FROM skills", [], |r| r.get(0))
             .expect("skills table exists");
@@ -1275,5 +1285,98 @@ mod tests {
             })
             .unwrap();
         assert_eq!(fk, 0);
+    }
+
+    #[test]
+    fn migration_0019_preserves_usage_and_allows_snapshot_recovery() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("prompt-hub.db");
+        let legacy = Connection::open(&path).unwrap();
+        configure(&legacy).unwrap();
+        for m in MIGRATIONS.iter().filter(|m| m.target_version <= 18) {
+            legacy.execute_batch(m.sql).unwrap();
+        }
+        legacy.pragma_update(None, "user_version", 18u32).unwrap();
+        legacy.execute_batch("INSERT INTO usage_records
+            VALUES ('old','2026-12-01T01:00:00Z','macro','m','scene','[]',NULL,2,'phase-live','2026-12-01T00:00:00Z');
+            INSERT INTO skills(id,name,trigger_mode,source,status,pin_slot,order_index,created_at)
+            VALUES ('s','A','manual','own','installed',3,0,'2026-12-01T00:00:00Z');
+            INSERT INTO skill_usage(skill_id,used_at) VALUES ('s','2026-12-01T00:00:00Z');").unwrap();
+        drop(legacy);
+
+        let upgraded = open_and_migrate(&path).unwrap();
+        let matches_old = |c: &Connection| {
+            c.query_row(
+            "SELECT COUNT(*) FROM usage_records WHERE id='old' AND timestamp='2026-12-01T01:00:00Z'
+             AND target_type='macro' AND target_id='m' AND source='scene' AND modifier_ids='[]'
+             AND sop_id IS NULL AND sop_step_order=2 AND phase_id='phase-live'
+             AND session_started_at='2026-12-01T00:00:00Z'", [], |r| r.get::<_, i64>(0)).unwrap()
+        };
+        assert_eq!(matches_old(&upgraded), 1);
+        assert_eq!(upgraded.query_row("SELECT COUNT(*) FROM skills JOIN skill_usage ON skills.id=skill_usage.skill_id WHERE pin_slot=3", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        assert_eq!(
+            upgraded
+                .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| r
+                    .get::<_, i64>(
+                    0
+                ))
+                .unwrap(),
+            0
+        );
+        let new_usage = "INSERT INTO usage_records(id,timestamp,target_type,target_id,source)
+                         VALUES ('new','2026-12-01T01:01:00Z','macro','m','role_hub')";
+        upgraded.execute(new_usage, []).unwrap();
+        drop(upgraded);
+
+        // Rehearse rollback on copies: retain the post-upgrade database with
+        // its new history, then restore the actual pre-migrate snapshot.
+        let archived = dir.path().join("keep-v19.db");
+        std::fs::copy(&path, &archived).unwrap();
+        let backup = std::fs::read_dir(crate::backup::backups_dir_for(&path))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|p| {
+                p.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("pre-migrate-")
+            })
+            .unwrap();
+        std::fs::copy(backup, &path).unwrap();
+        let restored = Connection::open(&path).unwrap();
+        assert_eq!(
+            restored
+                .pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
+                .unwrap(),
+            18
+        );
+        assert_eq!(matches_old(&restored), 1);
+        assert!(restored.execute(new_usage, []).is_err());
+        let preserved = Connection::open(archived).unwrap();
+        assert_eq!(
+            preserved
+                .query_row(
+                    "SELECT COUNT(*) FROM usage_records WHERE source='role_hub'",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            1
+        );
+    }
+
+    #[test]
+    fn owner_refuses_a_future_schema_before_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("future.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "user_version", latest_version() + 1)
+            .unwrap();
+        drop(conn);
+        assert!(matches!(
+            open_and_migrate(&path),
+            Err(RepoError::SchemaVersionMismatch { .. })
+        ));
+        assert_eq!(backup_db_count(&path), 0);
     }
 }

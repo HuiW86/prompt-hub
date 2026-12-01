@@ -10,6 +10,7 @@ export type UsageTargetType =
   | "alignment";
 
 export type UsageSource =
+  | "role_hub"
   | "macro_area"
   | "scene"
   | "recent"
@@ -428,6 +429,7 @@ export interface Website {
   deletedAt: string | null;
 }
 export interface WebsiteLibrary {
+  readOnly?: boolean;
   groups: WebsiteGroup[];
   websites: Website[];
 }

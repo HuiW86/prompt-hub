@@ -180,3 +180,34 @@ fn round_trip_preserves_field_level_content() {
         "composition->modifier link survives verbatim"
     );
 }
+
+#[test]
+fn importing_an_older_asset_backup_keeps_the_local_catalog_and_its_history() {
+    let (_dir, conn) = migrated_conn();
+    let mut old: serde_json::Value = serde_json::from_str(&export_json(&conn).unwrap()).unwrap();
+    let envelope = old.as_object_mut().unwrap();
+    envelope.insert("schema_version".into(), "1.4".into());
+    envelope.remove("panorama_placements");
+    envelope.remove("website_library");
+    conn.execute_batch("INSERT INTO roles(id,name) VALUES ('role','Designer');
+        INSERT INTO resources(id,name,kind) VALUES ('rs','Docs','link');
+        INSERT INTO resource_usage(resource_id,used_at) VALUES ('rs','2026-12-01T00:00:00Z');
+        INSERT INTO role_links(role_id,kind,target_id,order_index) VALUES ('role','resource','rs',0);
+        INSERT INTO role_hub_state(singleton,imported) VALUES (1,'2026-12-01T00:00:00Z');").unwrap();
+    import_json(&conn, &old.to_string()).unwrap();
+    for t in [
+        "roles",
+        "role_links",
+        "resources",
+        "resource_usage",
+        "role_hub_state",
+    ] {
+        assert_eq!(count(&conn, t), 1, "{t} survived restore");
+        assert!(
+            serde_json::from_str::<serde_json::Value>(&export_json(&conn).unwrap())
+                .unwrap()
+                .get(t)
+                .is_none()
+        );
+    }
+}

@@ -3,12 +3,15 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
 } from "react";
 
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { FileUp, Search } from "lucide-react";
 
+import { ipc } from "../../ipc";
+import { useAppStore } from "../../stores/appStore";
 import { writeClipboard } from "../../hooks/useClipboard";
 import { hoverPreviewHandlers } from "../../stores/hoverPreviewStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -68,6 +71,19 @@ export function SkillPanel() {
   const loaded = useSkillStore((s) => s.loaded);
   const error = useSkillStore((s) => s.error);
   const load = useSkillStore((s) => s.load);
+  const [catalogManaged, setCatalogManaged] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void ipc
+      .roleHubImported()
+      .then((imported) => {
+        if (active) setCatalogManaged(imported === true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const importIndex = useSkillStore((s) => s.importIndex);
   const recordUse = useSkillStore((s) => s.recordUse);
   const setPin = useSkillStore((s) => s.setPin);
@@ -207,7 +223,7 @@ export function SkillPanel() {
       if (!path) return;
       const r = await importIndex(path);
       show(
-        `已导入 ${r.total} 个技能：新增 ${r.added}，更新 ${r.updated}，移除 ${r.removed}`,
+        `已导入 ${r.total} 个技能：新增 ${r.added}，更新 ${r.updated}，退役 ${r.removed}`,
       );
     } catch (err) {
       showError(toUserMessage(err, "导入技能索引失败"));
@@ -444,7 +460,15 @@ export function SkillPanel() {
     );
   };
 
-  const importButton = (
+  const importButton = catalogManaged ? (
+    <button
+      type="button"
+      className={styles.importButton}
+      onClick={() => useAppStore.getState().setWorkspace("roles")}
+    >
+      前往角色工作台更新目录
+    </button>
+  ) : (
     <button
       type="button"
       className={styles.importButton}
@@ -480,7 +504,9 @@ export function SkillPanel() {
       <div className={board.panorama} ref={rootRef} aria-label="技能">
         <div className={styles.empty}>
           <p className={styles.emptyTitle}>
-            还没有技能。导入一份技能索引，就能在这里一眼看全。
+            {catalogManaged
+              ? "当前角色目录里还没有技能。"
+              : "还没有技能。导入一份技能索引，就能在这里一眼看全。"}
           </p>
           <p className={styles.emptyHint}>
             索引文件由
