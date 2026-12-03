@@ -14,7 +14,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "bench:cold-start": "node bench/cold-start.bench.mjs",
-    "bench:hotkey-wake": "node bench/hotkey-wake.bench.mjs"
+    "bench:hotkey-wake": "node bench/hotkey-wake.bench.mjs",
+    "org:dev": "tauri dev --config src-tauri/tauri.org.conf.json",
+    "org:build": "tauri build --config src-tauri/tauri.org.conf.json"
   },
   "dependencies": {
     "@dnd-kit/helpers": "0.4.0",
@@ -25,6 +27,7 @@
     "@tauri-apps/plugin-updater": "^2",
     "lucide-react": "0.460.0",
     "react": "^19.1.0",
+    "react-aria-components": "1.23.0",
     "react-dom": "^19.1.0",
     "react-resizable-panels": "^4.11.2",
     "zustand": "^5.0.13"

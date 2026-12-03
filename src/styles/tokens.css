@@ -682,3 +682,19 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Organization interface. Window materials are provided by AppKit. */
+:root {
+  --org-font: system-ui, sans-serif;
+  --org-ink: CanvasText;
+  --org-paper: Canvas;
+  --org-accent: -webkit-focus-ring-color;
+  --org-material: color-mix(in srgb, Canvas 62%, transparent);
+  --org-line: color-mix(in srgb, CanvasText 19%, transparent);
+  --org-muted: color-mix(in srgb, CanvasText 74%, Canvas);
+  --org-selected: color-mix(in srgb, var(--org-accent) 15%, Canvas);
+  --org-icon: 18px;
+  --org-tile-min: 70px;
+  --org-rail: 156px;
+  --org-detail: 38%;
+}

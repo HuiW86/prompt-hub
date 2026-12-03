@@ -1,0 +1,353 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  Table,
+  TableHeader,
+  Column,
+  TableBody,
+  Row,
+  Cell,
+} from "react-aria-components";
+import {
+  LibraryBig,
+  Network,
+  FolderOpen,
+  Search,
+  Copy,
+  ArrowLeft,
+} from "lucide-react";
+import { listen } from "@tauri-apps/api/event";
+import { labels, phases, matches, type Entry, type Kind } from "./catalog";
+import { useCatalog } from "./useCatalog";
+const marks: Record<string, string> = {
+  R: "主责",
+  A: "批准",
+  C: "协作",
+  I: "知会",
+};
+function Matrix({
+  entries,
+  open,
+}: {
+  entries: Entry[];
+  open: (id: string) => void;
+}) {
+  const [flow, setFlow] = useState("");
+  const stages = entries.filter((r) => r.kind === "stages"),
+    roles = entries.filter((r) => r.kind === "roles"),
+    flows = entries.filter((r) => r.kind === "flows");
+  const path = flows.find((r) => r.id === flow)?.stageIds;
+  return (
+    <section
+      className="matrix"
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Enter" || event.repeat) return;
+        const row = (event.target as HTMLElement).closest<HTMLElement>(
+          "tr[data-role]",
+        );
+        if (!row?.dataset.role) return;
+        event.preventDefault();
+        event.stopPropagation();
+        open(row.dataset.role);
+      }}
+    >
+      <div className="section-title">
+        <h1>组织图</h1>
+        {flows.length > 0 && (
+          <select
+            aria-label="流程模板"
+            value={flow}
+            onChange={(e) => setFlow(e.target.value)}
+          >
+            <option value="">全部阶段</option>
+            {flows.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.title}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {roles.length && stages.length ? (
+        <>
+          <Table
+            aria-label="阶段与角色"
+            onRowAction={(key) => open(String(key))}
+          >
+            <TableHeader>
+              <Column isRowHeader>角色</Column>
+              {stages.map((s) => (
+                <Column key={s.id}>
+                  <button onClick={() => open(s.id)}>{s.title}</button>
+                  {entries
+                    .filter(
+                      (e) => e.kind === "deliverables" && e.stageId === s.id,
+                    )
+                    .map((e) => (
+                      <small key={e.id}>{e.title}</small>
+                    ))}
+                </Column>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {roles.map((role) => (
+                <Row id={role.id} key={role.id} data-role={role.id}>
+                  <Cell>
+                    <button onClick={() => open(role.id)}>{role.title}</button>
+                  </Cell>
+                  {stages.map((s) => (
+                    <Cell
+                      key={s.id}
+                      className={path && !path.includes(s.id) ? "muted" : ""}
+                    >
+                      <span title={marks[role.raci[s.id]] ?? "待分工"}>
+                        {role.raci[s.id] || "—"}
+                      </span>
+                    </Cell>
+                  ))}
+                </Row>
+              ))}
+            </TableBody>
+          </Table>
+          <div className="gates">
+            {entries
+              .filter((e) => e.kind === "gates")
+              .map((g) => (
+                <button key={g.id} onClick={() => open(g.id)}>
+                  {g.title}
+                </button>
+              ))}
+          </div>
+        </>
+      ) : (
+        <p>目录中尚无角色或阶段。</p>
+      )}
+    </section>
+  );
+}
+export function Library() {
+  const { entries, ready, error, reload } = useCatalog();
+  const [view, setView] = useState<"matrix" | Kind>("matrix"),
+    [id, setId] = useState(""),
+    [query, setQuery] = useState(""),
+    [notice, setNotice] = useState(""),
+    [phase, setPhase] = useState(phases[0]);
+  const origin = useRef<HTMLElement | null>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (id) backButton.current?.focus();
+  }, [id]);
+  const selected = entries.find((r) => r.id === id);
+  function open(key: string) {
+    origin.current = document.activeElement as HTMLElement;
+    setId(key);
+    setNotice("");
+    setPhase(phases[0]);
+  }
+  function back() {
+    setId("");
+    requestAnimationFrame(() => origin.current?.focus());
+  }
+  useEffect(() => {
+    const subscription = listen<string | null>("org-open", ({ payload }) => {
+      setQuery("");
+      setId(payload ?? "");
+      setPhase(phases[0]);
+      setView("matrix");
+      setNotice("");
+      void reload();
+    });
+    return () => {
+      void subscription.then((f) => f());
+    };
+  }, [reload]);
+  async function copy(body: string) {
+    try {
+      await navigator.clipboard.writeText(body);
+      setNotice("已复制");
+    } catch {
+      setNotice("复制失败，请重试");
+    }
+  }
+  const searching = !!query.trim(),
+    rows = entries.filter((e) =>
+      searching ? matches(e, query) : e.kind === view,
+    );
+  const linked = entries.filter((e) => e.roleId === id);
+  return (
+    <main
+      className="library"
+      onKeyDownCapture={(e) => {
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+        if (e.key === "Escape") {
+          if (id) back();
+          else setQuery("");
+        }
+        if (
+          e.metaKey &&
+          e.key.toLowerCase() === "c" &&
+          selected?.kind === "roles" &&
+          selected.body &&
+          !window.getSelection()?.toString()
+        ) {
+          e.preventDefault();
+          void copy(selected.body);
+        }
+      }}
+    >
+      <nav>
+        <div className="brand">
+          <LibraryBig />
+          Prompt Hub
+        </div>
+        <button
+          aria-current={view === "matrix" && !searching ? "page" : undefined}
+          onClick={() => {
+            setView("matrix");
+            setId("");
+            setQuery("");
+          }}
+        >
+          <Network />
+          组织图
+        </button>
+        <h2>资料库</h2>
+        {Object.entries(labels).map(([key, title]) => (
+          <button
+            key={key}
+            aria-current={view === key && !searching ? "page" : undefined}
+            onClick={() => {
+              setView(key as Kind);
+              setId("");
+              setQuery("");
+            }}
+          >
+            {title}
+          </button>
+        ))}
+      </nav>
+      <div className="workspace">
+        <header>
+          <Search />
+          <input
+            aria-label="搜索资料库"
+            placeholder="搜索资料库…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setId("");
+            }}
+          />
+        </header>
+        {error && (
+          <p role="alert">
+            {error} <button onClick={() => void reload()}>重试</button>
+          </p>
+        )}
+        <div className="panes">
+          <div className="collection">
+            {view === "matrix" && !searching ? (
+              <Matrix entries={entries} open={open} />
+            ) : (
+              <>
+                <h1>{searching ? "搜索结果" : labels[view as Kind]}</h1>
+                {rows.length ? (
+                  rows.map((r) => (
+                    <button
+                      className="entry"
+                      aria-current={r.id === id ? "true" : undefined}
+                      key={r.id}
+                      onClick={() => open(r.id)}
+                    >
+                      <strong>{r.title}</strong>
+                      <small>
+                        {labels[r.kind]} {r.summary}
+                      </small>
+                    </button>
+                  ))
+                ) : (
+                  <p>{ready ? "没有条目" : "正在读取目录…"}</p>
+                )}
+              </>
+            )}
+          </div>
+          {selected && (
+            <article>
+              <button ref={backButton} aria-label="返回" onClick={back}>
+                <ArrowLeft />
+              </button>
+              <small>{labels[selected.kind]}</small>
+              <h1>{selected.title}</h1>
+              <p>{selected.summary}</p>
+              {selected.body && (
+                <>
+                  <h2>{selected.kind === "roles" ? "系统提示词" : "正文"}</h2>
+                  <pre>{selected.body}</pre>
+                  <button onClick={() => void copy(selected.body)}>
+                    <Copy />
+                    复制
+                  </button>
+                </>
+              )}
+              {selected.kind === "roles" && (
+                <>
+                  <h2>我在流程中的位置</h2>
+                  {entries
+                    .filter((s) => s.kind === "stages" && selected.raci[s.id])
+                    .map((s) => (
+                      <p key={s.id}>
+                        {s.title} · {marks[selected.raci[s.id]]}
+                      </p>
+                    ))}
+                  <h2>标准</h2>
+                  {linked
+                    .filter((r) => r.kind === "standards")
+                    .map((r) => (
+                      <p key={r.id}>
+                        {r.title} {r.body}
+                      </p>
+                    ))}
+                  <h2>工作环节</h2>
+                  <select
+                    aria-label="工作环节"
+                    value={phase}
+                    onChange={(e) => setPhase(e.target.value)}
+                  >
+                    {phases.map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                  {linked
+                    .filter((r) => r.phase === phase || r.kind === "resources")
+                    .map((r) => (
+                      <button
+                        className="entry"
+                        key={r.id}
+                        onClick={() => open(r.id)}
+                      >
+                        {r.title}
+                      </button>
+                    ))}
+                </>
+              )}
+              {selected.kind === "stages" &&
+                entries
+                  .filter((r) => r.stageId === id)
+                  .map((r) => (
+                    <button key={r.id} onClick={() => open(r.id)}>
+                      {r.title}
+                    </button>
+                  ))}
+              <p role="status">{notice}</p>
+            </article>
+          )}
+        </div>
+        {ready && !entries.length && !error && (
+          <p className="empty">
+            <FolderOpen />
+            本机还没有组织目录
+          </p>
+        )}
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,35 @@
+{
+  "platform": "macOS 27.0 (26A428), arm64",
+  "base": "e6cbd15123b3b185e6aeb9b79821c74aeeae62a7",
+  "build": "Tauri release, dev.prompt-hub.orgbench, unsigned",
+  "fixture_entries": 14,
+  "wake": {
+    "p95_ms": 124.38516666666668,
+    "samples_ms": [
+      116.96341666666667, 110.865375, 106.94904166666667, 115.30916666666667,
+      107.46220833333332, 117.786125, 107.835375, 112.68070833333333,
+      118.09541666666667, 106.352625, 108.36720833333332, 105.33204166666667,
+      116.03845833333332, 105.05895833333332, 108.953625, 105.91425,
+      104.45958333333333, 111.56379166666667, 119.08104166666668,
+      118.07716666666667, 116.63979166666667, 124.38516666666668,
+      123.88033333333333, 122.46641666666667, 124.39304166666668, 113.055875,
+      114.857125, 119.93891666666667, 118.09704166666667, 114.25345833333333
+    ],
+    "warmup": 5,
+    "p50_ms": 114.55529166666666,
+    "budget_p95_ms": 200
+  },
+  "native_observations": [
+    "source after ni com.apple.inputmethod.SCIM.ITABC",
+    "preedit {'title': '搜索组织目录', 'windowWidths': [720, 397], 'value': 'ni', 'visible': True, 'inputFocused': True, 'role': 'AXTextField'}",
+    "return during composition {'visible': True, 'windowWidths': [720], 'inputFocused': True, 'role': 'AXTextField', 'title': '搜索组织目录', 'value': '你'}",
+    "source after space com.apple.inputmethod.SCIM.ITABC",
+    "commit {'visible': True, 'value': '你', 'role': 'AXTextField', 'windowWidths': [720], 'inputFocused': True, 'title': '搜索组织目录'}",
+    "actions {'title': '在资料库中查看', 'role': 'AXButton', 'visible': True, 'windowWidths': [720]}",
+    "Pinyin result copied exactly and HUD closed.",
+    "Four grid directions, input focus, exact clipboard and layered Esc passed.",
+    "library action entry {'visible': True, 'role': 'AXButton', 'windowWidths': [720], 'title': '在资料库中查看'}",
+    "HUD action opened role detail in the library; Esc returned.",
+    "Restored pasteboard after verified test copy."
+  ]
+}
