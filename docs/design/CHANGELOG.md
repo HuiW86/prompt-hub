@@ -14,6 +14,13 @@ description: prompt-hub 设计文档体系变更日志——记录文档结构�
 
 ---
 
+## 2026-12-03（四）— ADR-040 新应用界面技术选型签字（issue #70，PR #71）
+
+- `新增` ADR-040 Accepted：弹窗搜索用 React Aria Components 的 Autocomplete + ListBox（GridList 在 WKWebView 原生验证中选中项不随方向键移动，未采用），组织图用 Table，材质用 Tauri 窗口配置的 hudWindow / sidebar，字体与强调色跟随 macOS；附四张原生截图与测量（唤起 P95 12.435 ms，应用包 +80,880 B）
+- `新增` ADR-040 §7 实施条件：唤起到首帧 P95 ≤ 200 ms、macOS 自带拼音复测、全景若为多列须确认 ListBox 网格布局
+- `修改` 09-tech-stack v1.5：§3 登记 D15
+- `修改` ADR-040 标题去掉「M4」：总方案 v1.1 中应用重写属 M3 第③步
+
 ## 2026-12-03（四）— 总方案 v1.1 与 ADR-039 签字（issue #63，PR #67）
 
 - `修改` 重构总方案 v1.1 生效：先做工具（M3：生成器、拉取、应用重写、切换、发版）再填内容（M4），M2 为需求规格（HuiW86 签字）

@@ -1,10 +1,10 @@
 ---
 type: tech-stack
 project: prompt-hub
-version: v1.4
+version: v1.5
 created: 2026-05-19
-updated: 2026-09-04
-status: ratified  # ADR-001~004/006~009/015/016/017 全部 Accepted；ADR-005（prompt-combiner 复用）仍 Proposed。v1.4（2026-09-04 · [[HANDOFF]] 第 21.3 项）登记两个新 Rust 依赖 `tauri-plugin-log` `^2` + `log` `0.4`（见 §4.5 / §7）——**不开 ADR**：两者都不是 major bump，且 `tauri-plugin-log` 是 Tauri 2.x 官方插件、与已在册的 updater / process 同族同协议，[[#§8-升级流程]] 只对 major bump 强制 ADR
+updated: 2026-12-03
+status: ratified  # v1.5（2026-12-03 · ADR-040）登记新应用界面依赖 `react-aria-components` 1.23，材质用 Tauri 2.11 自带的 window-vibrancy（窗口配置开启，不新增 Rust 依赖）。ADR-001~004/006~009/015/016/017 全部 Accepted；ADR-005（prompt-combiner 复用）仍 Proposed。v1.4（2026-09-04 · [[HANDOFF]] 第 21.3 项）登记两个新 Rust 依赖 `tauri-plugin-log` `^2` + `log` `0.4`（见 §4.5 / §7）——**不开 ADR**：两者都不是 major bump，且 `tauri-plugin-log` 是 Tauri 2.x 官方插件、与已在册的 updater / process 同族同协议，[[#§8-升级流程]] 只对 major bump 强制 ADR
 author: ai  # 🤖 AI 主笔 + 人审（CLAUDE §5.2）
 audience: [ai]
 description: prompt-hub 技术栈快照——全栈选型与依赖版本锁定（Tauri 2.x + React 19.2 等决策表）；生成 import / 评估依赖时召回
@@ -18,6 +18,7 @@ related:
   - 005-prompt-combiner-reuse
   - 006-choose-state-management
   - 007-choose-test-stack
+  - 040-m4-interface
   - 008-enable-macos-private-api
   - 009-choose-styling
   - 015-expose-mcp-write-pipeline
@@ -85,6 +86,7 @@ related:
 | **D12** | MCP server 运行时 | `rmcp` 1.7（stdio transport）+ Cargo workspace 4 crate（repo-core / repo-write / prompt-hub / prompt-hub-mcp）| [[015-expose-mcp-write-pipeline]] | ✅ Accepted 2026-05-27（第二阶段 M-X）|
 | **D13** | 拖拽排序 + 可拖分隔条 | `@dnd-kit/react@0.4.0` + `@dnd-kit/helpers@0.4.0`（区域内 useSortable + move helper）+ `react-resizable-panels@^4.11`（布局 percent 持久化）| [[016-choose-dnd-and-resizable-layout]] | ✅ Accepted 2026-06-04（资产编辑 + 自适应布局 P1）|
 | **D14** | 自动更新机制 | `tauri-plugin-updater` + `tauri-plugin-process`（JS `@tauri-apps/plugin-updater` + `plugin-process`）+ GitHub Releases（`HuiW86/prompt-hub`）+ GitHub Actions minisign 出包 | [[017-enable-auto-update]] | ✅ Accepted 2026-06-17（mac 先行，客户端 + CI dry-run 验证）|
+| **D15** | 新应用界面交互与材质 | `react-aria-components` 1.23（弹窗搜索 Autocomplete + ListBox，组织图 Table，无样式、沿用项目 token）+ Tauri 窗口材质（hudWindow / sidebar，经 Tauri 2.11 自带的 window-vibrancy 0.6）+ 系统字体与 controlAccentColor | [[040-m4-interface]] | ✅ Accepted 2026-12-03（macOS 原生验证；实施条件见 ADR §7）|
 
 **仅剩 D8 阻塞**：第一阶段 MVP 建仓不依赖 D8（可走「重写」路径），D8 调研结果只影响迁移节奏。D12 属第二阶段 MCP write pipeline，不阻塞第一阶段。
 

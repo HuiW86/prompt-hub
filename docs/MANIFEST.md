@@ -30,6 +30,7 @@ related:
 | `docs/adr/037-gates-flows-terminology.md` | Accepted | 门、流程模板、验收依据、术语 |
 | `docs/adr/038-keep-infrastructure-rewrite-product.md` | Accepted | 重构方式与保留 / 重写 / 删除清单 |
 | `docs/adr/039-org-repo-on-github.md` | Accepted | Notion → 私有 GitHub 仓库 → Claude Code 与应用 |
+| `docs/adr/040-m4-interface.md` | Accepted | 新应用界面技术选型：React Aria（Autocomplete + ListBox、Table）、Tauri 窗口材质、系统字体与强调色 |
 | `docs/design/09-tech-stack.md` | v1.4 ratified | 基础设施技术栈，继续有效 |
 | ADR 001–004、006–010、014、017、027 | Accepted | 基础设施决策，继续有效 |
 | 其余 ADR 005–035 | Superseded | 被 ADR-036 / 038 取代，只作历史 |
