@@ -2,8 +2,12 @@
 type: adr
 project: prompt-hub
 status: Proposed
-date: 2026-12-03
-tags: [prompt-hub, adr, macos, accessibility]
+author: ai
+created: 2026-12-03
+description: 通过 macOS 原生验证选择提示词弹窗与组织矩阵的交互、材质及视觉。
+related:
+  - 038-keep-infrastructure-rewrite-product
+  - 2026-12-02-refactor-master-plan
 ---
 
 # ADR-040　M4 界面技术选型
