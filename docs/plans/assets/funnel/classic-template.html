@@ -50,6 +50,18 @@ kbd{font:500 11px -apple-system,sans-serif;border:1px solid var(--line);border-r
 .ap{position:absolute;right:10px;bottom:46px;width:300px;background:var(--win);border-radius:10px;box-shadow:0 12px 36px rgb(0 0 0/.3),0 0 0 .5px rgb(0 0 0/.25);padding:6px;display:none}
 .ap.show{display:block}
 .ap .row{justify-content:space-between}
+.qa.pano{width:1240px;height:700px}
+.pn{flex:1;overflow:auto;padding:8px 12px 10px;column-width:172px;column-gap:14px;column-fill:auto;display:none}
+.qa.pano.idle .pn{display:block}.qa.pano.idle .qb{display:none}
+.pn h3{margin:6px 0 1px;padding:0 6px;font-size:12px;font-weight:650;break-after:avoid;color:var(--ink)}
+.pn h3 small{font-weight:400;color:var(--mute);margin-left:4px}
+.pg{break-inside:avoid;margin-bottom:2px}
+.pg .sec{padding:2px 6px 0;font-weight:500;font-size:10.5px}
+.pn .row{padding:1px 6px;border-radius:4px;font-size:12.5px;line-height:1.4}
+.pn .row .t{white-space:nowrap}
+.pvw{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
+.seg{display:inline-flex;align-items:center;gap:4px;margin-left:8px}
+.seg button{min-height:26px!important;padding:2px 8px!important}
 .empty{padding:28px 16px;text-align:center;color:var(--mute)}
 .empty a{color:var(--sel)}
 /* main window */
@@ -97,6 +109,7 @@ table.rec{border-collapse:collapse;width:100%;font-size:12.5px}table.rec th,tabl
   <b>Prompt Hub 经典原型</b>
   <button data-v="Q" aria-pressed="true">1 快速取用 · 参照 Raycast / 1Password Quick Access</button>
   <button data-v="M" aria-pressed="false">2 主窗口 · 参照 Mail / 1Password 三栏</button>
+  <span class="seg mute">弹窗打开时显示 <button data-qm="pano">全景</button><button data-qm="recent">置顶 + 最近</button></span>
   <span class="sp"></span>
   <label class="mute"><input type="checkbox" id="onlyOn"> 只看已启用</label>
   <button id="recBtn">记录与打分</button>
@@ -130,18 +143,20 @@ const sub=(k,x)=>k==='p'?(x.step||x.opa||'未分环节'):k==='r'?(x.team||'角�
 const primary=k=>({p:'复制正文',r:'复制系统提示词',s:'复制门标准',d:'复制交付物说明',f:'复制流程',k:'复制技能说明'})[k];
 
 /* log */
-const LK='phclassic.v1';let LOG={events:[],ratings:{},pins:[]};
-try{LOG=Object.assign(LOG,JSON.parse(localStorage.getItem(LK)||'{}'))}catch(e){}
+/* v2: Q events are keyed by the empty-input mode (Q:pano / Q:recent) so the two can be compared */
+const LK='phclassic.v2';let LOG={events:[],ratings:{},pins:[],qmode:'pano'};
+try{const v2=localStorage.getItem(LK);if(v2)LOG=Object.assign(LOG,JSON.parse(v2));else{const v1=JSON.parse(localStorage.getItem('phclassic.v1')||'{}');if(v1.pins)LOG.pins=v1.pins}}catch(e){}
 const save=()=>{try{localStorage.setItem(LK,JSON.stringify(LOG))}catch(e){}};
-let cur='Q',t0=performance.now();const mark=()=>{t0=performance.now()};
+let cur='Q',t0=performance.now(),copySrc='browse';const mark=()=>{t0=performance.now()};
+const pkey=()=>cur==='Q'?'Q:'+LOG.qmode:cur;
 addEventListener('focus',mark);document.addEventListener('visibilitychange',()=>{if(!document.hidden)mark()});
-const logEv=(type,o={})=>{LOG.events.push(Object.assign({t:Date.now(),p:cur,type},o));save()};
+const logEv=(type,o={})=>{LOG.events.push(Object.assign({t:Date.now(),p:pkey(),type},o));save()};
 
 /* copy */
 const textOf=(k,x)=>k==='p'?x.body:k==='r'?(x.sys||x.pos):k==='s'?`${x.name} · 门\n门交付物：${x.deliv.map(d=>DE[d].name).join('、')}\n必须满足：${x.must}\n应该满足：${x.should}\n自主度：${x.autonomy}；把关人：${rname(x.keeper)}`:k==='d'?`${x.name}（${ST[x.stage].name}）\n产出：${x.from.map(rname).join('、')}\n使用：${x.to.map(rname).join('、')}`:k==='f'?`${x.name}：${x.stages.map(i=>ST[i].name).join(' → ')}\n适用：${x.task}\n门的自主度：${x.autonomy}`:`${x.name}：${x.use}`;
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),1500)};
-function fallback(txt,done){const a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){toast('浏览器拒绝了复制')}a.remove()}
-function copy(k,x,msg){const txt=textOf(k,x);const done=()=>{logEv('copy',{k,id:keyOf(k,x),ms:Math.round(performance.now()-t0)});mark();toast(msg||(k==='r'&&!x.sys?'这个角色还没有系统提示词，已复制定位':'已复制「'+title(k,x)+'」'))};
+function fallback(txt,done){const back=document.activeElement,a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){toast('浏览器拒绝了复制')}a.remove();back?.focus?.()}
+function copy(k,x,msg){const txt=textOf(k,x);const done=()=>{logEv('copy',{k,id:keyOf(k,x),ms:Math.round(performance.now()-t0),src:copySrc});mark();toast(msg||(k==='r'&&!x.sys?'这个角色还没有系统提示词，已复制定位':'已复制「'+title(k,x)+'」'))};
   try{navigator.clipboard.writeText(txt).then(done,()=>fallback(txt,done))}catch(e){fallback(txt,done)}}
 
 /* search */
@@ -163,6 +178,30 @@ const pinned=()=>LOG.pins.map(s=>{const[k,...r]=s.split(':');const x=get(k,r.joi
 const isPinned=(k,x)=>LOG.pins.includes(k+':'+keyOf(k,x));
 function togglePin(k,x){const s=k+':'+keyOf(k,x);LOG.pins=LOG.pins.includes(s)?LOG.pins.filter(z=>z!==s):[s,...LOG.pins];save();toast(LOG.pins.includes(s)?'已置顶':'已取消置顶')}
 
+/* panorama: every prompt shown once. Placement: 组织过程资产 → its category; else the linked role named
+   first in 归属 → that role, grouped by 环节; else the 归属 category, grouped by its sub-group. */
+const ALIAS={'产品 UI 设计助理':['UI/UX','产品 UI 设计助理']};
+const OPAS=['思维模式','工作约定','通用方法','标准'];
+const REST_ORDER=['公共协同协议','跨角色通用方法','角色专属提示词','工具资源','个人快捷指令'];
+function panoSections(kind){
+  if(kind&&kind!=='p'){return[{title:KIND[kind],n:items(kind).length,groups:[{name:'',items:items(kind).map(i=>({k:i.k,x:i.x}))}]}]}
+  const ps=DATA.prompts.filter(ok),out=[],home={};
+  const pos=(owner,r)=>{let best=1e9;for(const a of (ALIAS[r.name]||[rname(r.id)])){const i=(owner||'').indexOf(a);if(i>=0&&i<best)best=i}return best};
+  for(const p of ps){if(p.opa)continue;const rs=DATA.roles.filter(r=>r.prompts.includes(p.id)&&ok(r));if(!rs.length)continue;
+    rs.sort((a,b)=>pos(p.owner,a)-pos(p.owner,b));home[p.id]=rs[0].id}
+  const opa=ps.filter(p=>p.opa);
+  if(opa.length)out.push({title:'组织过程资产',n:opa.length,groups:OPAS.map(c=>({name:c,items:opa.filter(p=>p.opa===c).map(x=>({k:'p',x}))})).filter(g=>g.items.length)});
+  for(const r of DATA.roles.filter(ok)){const mine=ps.filter(p=>home[p.id]===r.id);if(!mine.length&&(!r.sys||kind==='p'))continue;
+    const groups=STEPS.map(st=>({name:st,items:mine.filter(p=>(p.step||'未分环节')===st).map(x=>({k:'p',x}))})).filter(g=>g.items.length);
+    if(r.sys&&kind!=='p')groups.unshift({name:'',items:[{k:'r',x:r}]});
+    out.push({title:rname(r.id),n:mine.length,groups})}
+  const rest=ps.filter(p=>!p.opa&&!home[p.id]),cat=p=>(p.owner||'未归类').split('｜')[0],subg=p=>((p.owner||'').split('｜')[1]||'').replace(/（.*$/,'');
+  const cats=[...new Set(rest.map(cat))].sort((a,b)=>(REST_ORDER.indexOf(a)+99)%99-(REST_ORDER.indexOf(b)+99)%99);
+  for(const c of cats){const mine=rest.filter(p=>cat(p)===c),gs=[];
+    for(const p of mine){const n=subg(p);let g=gs.find(z=>z.name===n);if(!g)gs.push(g={name:n,items:[]});g.items.push({k:'p',x:p})}
+    out.push({title:c,n:mine.length,groups:gs})}
+  return out}
+
 function detailHTML(k,x){
   let body='',meta=[];
   if(k==='p'){body=x.body;meta=[['类型','提示词'],['什么时候用',x.when||'待补'],['环节',x.step||x.opa||'未分环节'],['归属',x.owner||'—'],['启用状态',x.enabled]]}
@@ -179,10 +218,26 @@ function Quick(root){
   <input id="qi" placeholder="搜索提示词、角色、门、交付物…" autocomplete="off" aria-label="搜索">
   <select id="qk" aria-label="类型"><option value="">全部</option>${Object.entries(KIND).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
   <div class="qb"><div class="ql" id="ql" role="listbox"></div><div class="qd" id="qd"></div></div>
-  <div class="qf"><span class="mute">Prompt Hub</span><span class="sp"></span><span class="k" id="qp"></span><span class="mute">｜</span><span class="k">动作 <kbd>⌘</kbd><kbd>K</kbd></span></div>
+  <div class="qf"><span class="pvw" id="qv"></span><span class="k" id="qp"></span><span class="mute">｜</span><span class="k">动作 <kbd>⌘</kbd><kbd>K</kbd></span></div>
   <div class="ap" id="ap" role="menu"></div></div>`;
-  const qi=$('#qi'),qk=$('#qk'),ql=$('#ql'),qd=$('#qd'),ap=$('#ap');let L=[],sel=0,apOn=false,ai=0,missT;
+  const qa=root.querySelector('.qa'),pano=LOG.qmode==='pano';qa.classList.toggle('pano',pano);
+  qa.querySelector('.qb').insertAdjacentHTML('beforebegin','<div class="pn" id="pn" role="listbox" aria-label="全景"></div>');
+  const qi=$('#qi'),qk=$('#qk'),ql=$('#ql'),qd=$('#qd'),ap=$('#ap'),pn=$('#pn');let L=[],sel=0,apOn=false,ai=0,missT;
+  const preview=it=>{const x=it.x;const s=it.k==='p'?(x.when||x.body):it.k==='r'?(x.sys||x.pos):sub(it.k,x);return title(it.k,x)+' — '+String(s).replace(/\s+/g,' ')};
+  const drawPano=()=>{const S=panoSections(qk.value);L=[];let h='';
+    for(const s of S){h+=`<h3>${esc(s.title)}<small>${s.n}</small></h3>`;
+      for(const g of s.groups){const solo=s.groups.length===1&&g.name==='未分环节';h+=`<div class="pg">${g.name&&!solo?`<div class="sec">${esc(g.name)}</div>`:''}`;
+        for(const it of g.items){const i=L.length;L.push(it);h+=`<div class="row${i===sel?' on':''}${it.x.enabled&&it.x.enabled!=='已启用'?' dim':''}" data-i="${i}" role="option" title="${esc(title(it.k,it.x))}"><span class="t">${it.k==='r'?'◆ ':''}${esc(title(it.k,it.x))}</span></div>`}
+        h+='</div>'}}
+    sel=Math.min(sel,Math.max(L.length-1,0));
+    pn.innerHTML=h||'<div class="empty">这里还没有条目</div>';pn.querySelector('.on')?.scrollIntoView({block:'nearest'});
+    const it=L[sel];$('#qv').textContent=it?preview(it):'';$('#qp').innerHTML=it?`${esc(primary(it.k))} <kbd>↵</kbd>`:''};
+  const lr=dir=>{const rows=[...pn.querySelectorAll('.row')],me=rows[sel]?.getBoundingClientRect();if(!me)return;
+    let best=null,bd=1e9;for(const r of rows){const b=r.getBoundingClientRect();const dx=(b.left-me.left)*dir;if(dx<20)continue;const d=dx*4+Math.abs(b.top-me.top);if(d<bd){bd=d;best=r}}
+    if(best)sel=+best.dataset.i};
   const draw=()=>{const q=qi.value.trim(),kind=qk.value;let secs;
+    qa.classList.toggle('idle',pano&&!q);$('#qv').textContent='';
+    if(pano&&!q){drawPano();return}
     if(q){L=search(q,kind);secs=[['结果',L]]}else{const pin=pinned().filter(i=>!kind||i.k===kind),rec=recent(8).filter(i=>!kind||i.k===kind&&!isPinned(i.k,i.x)).filter(i=>!isPinned(i.k,i.x));
       const sug=(kind?items(kind).map(i=>({k:i.k,x:i.x})):DATA.prompts.filter(p=>p.enabled==='已启用').map(x=>({k:'p',x}))).filter(i=>!isPinned(i.k,i.x)&&!rec.some(r=>r.k===i.k&&r.x===i.x)).slice(0,kind?50:8);
       secs=[['置顶',pin],['最近使用',rec],[kind?KIND[kind]:'建议（已启用）',sug]];L=secs.flatMap(s=>s[1])}
@@ -196,7 +251,7 @@ function Quick(root){
   const acts=()=>{const it=L[sel];if(!it)return[];const nid=/^[0-9a-f]{32}$/.test(keyOf(it.k,it.x))?keyOf(it.k,it.x):null;
     return[[primary(it.k),'↵',()=>run('copy')],['复制，窗口不收起','⌘↵',()=>run('copyStay')],[isPinned(it.k,it.x)?'取消置顶':'置顶','⌘⇧P',()=>{togglePin(it.k,it.x);draw()}],['在主窗口中显示','⌘O',()=>{show('M',it)}],...(nid?[['在 Notion 打开','⌘⇧O',()=>window.open(nurl(nid),'_blank','noopener')]]:[])]};
   const drawAp=()=>{const A=acts();ap.innerHTML=`<div class="sec">${esc(title(L[sel].k,L[sel].x))}</div>`+A.map((a,i)=>`<div class="row${i===ai?' on':''}" data-a="${i}"><span>${esc(a[0])}</span><kbd>${esc(a[1])}</kbd></div>`).join('');ap.classList.toggle('show',apOn)};
-  function run(m){const it=L[sel];if(!it)return;if(m==='copy'){copy(it.k,it.x,'已复制「'+title(it.k,it.x)+'」，窗口收起（原型里保留）');qi.value='';sel=0;draw()}else copy(it.k,it.x)}
+  function run(m){const it=L[sel];if(!it)return;copySrc=qi.value.trim()?'search':'browse';if(m==='copy'){copy(it.k,it.x,'已复制「'+title(it.k,it.x)+'」，窗口收起（原型里保留）');qi.value='';sel=0;draw()}else copy(it.k,it.x)}
   qi.addEventListener('input',()=>{sel=0;draw();clearTimeout(missT);const q=qi.value.trim();missT=setTimeout(()=>{if(q&&!L.length)logEv('miss',{q})},900)});
   qk.addEventListener('change',()=>{sel=0;draw();qi.focus()});
   root.querySelector('.qa').addEventListener('keydown',e=>{const cmd=e.metaKey||e.ctrlKey;
@@ -207,10 +262,12 @@ function Quick(root){
     else if(cmd&&e.key.toLowerCase()==='o'){if(L[sel])show('M',L[sel])}
     else if(e.key==='ArrowDown'){sel=Math.min(sel+1,L.length-1);draw()}
     else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);draw()}
+    else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&qa.classList.contains('idle')){lr(e.key==='ArrowRight'?1:-1);draw()}
     else if(e.key==='Enter'){run(cmd?'copyStay':'copy')}
     else if(e.key==='Escape'){logEv('back');if(qi.value){qi.value='';sel=0;draw()}else toast('窗口收起（原型里保留）')}
     else return;e.preventDefault()});
-  ql.addEventListener('click',e=>{const r=e.target.closest('.row');if(!r)return;if(+r.dataset.i===sel)run('copy');else{sel=+r.dataset.i;draw()}qi.focus()});
+  const pick=e=>{const r=e.target.closest('.row');if(!r)return;if(+r.dataset.i===sel)run('copy');else{sel=+r.dataset.i;draw()}qi.focus()};
+  ql.addEventListener('click',pick);pn.addEventListener('click',pick);
   ap.addEventListener('click',e=>{const r=e.target.closest('[data-a]');if(r){acts()[+r.dataset.a][2]();apOn=false;drawAp();qi.focus()}});
   draw();qi.focus();
 }
@@ -218,6 +275,7 @@ function Quick(root){
 /* ---------- 2 主窗口 ---------- */
 let mwState={side:'all',sel:0,col:'list',q:''};
 function Main(root,reveal){
+  const mcopy=(k,x)=>{copySrc=mwState.q.trim()?'search':'browse';copy(k,x)};
   const roles=DATA.roles.filter(r=>r.prompts.length||r.sys||DATA.raci.some(z=>z[0]===r.id));
   const SIDE=[['资料库',[['pin','置顶'],['recent','最近使用'],['all','全部提示词']]],['组织',[['chart','组织图'],['stages','阶段与门'],['deliv','交付物'],['flows','流程模板']]],
     ['角色',roles.map(r=>['role:'+r.id,rname(r.id),r])],['组织过程资产',['思维模式','工作约定','通用方法','标准'].map(c=>['opa:'+c,c])]];
@@ -260,11 +318,11 @@ function Main(root,reveal){
     root.innerHTML=`<div class="mw" tabindex="-1"><header class="tb"><span class="lights"><i></i><i></i><i></i></span><span class="ttl">${esc(q?'搜索结果':(flatSide.find(z=>z[0]===s)||['',''])[1])}</span><span class="sp"></span><input id="mq" placeholder="搜索（⌘F）" value="${esc(mwState.q)}" aria-label="搜索"></header><nav class="sb" tabindex="0">${sideH}</nav>${mid}</div>`;
     const mq=$('#mq');mq.addEventListener('input',()=>{mwState.q=mq.value;mwState.sel=0;draw();const m=$('#mq');m.focus();m.setSelectionRange(m.value.length,m.value.length);
       const qq=mq.value.trim();clearTimeout(Main.mt);Main.mt=setTimeout(()=>{if(qq&&!(mwState.L||[]).length)logEv('miss',{q:qq})},900)});
-    mq.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='Enter'){mwState.col='list';draw();root.querySelector('.mw').focus();if(e.key==='Enter'){const it=mwState.L?.[mwState.sel];if(it)copy(it.k,it.x)}e.preventDefault()}else if(e.key==='Escape'){mwState.q='';draw();logEv('back')}});
+    mq.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='Enter'){mwState.col='list';draw();root.querySelector('.mw').focus();if(e.key==='Enter'){const it=mwState.L?.[mwState.sel];if(it)mcopy(it.k,it.x)}e.preventDefault()}else if(e.key==='Escape'){mwState.q='';draw();logEv('back')}});
   };
   root.onclick=e=>{const sd=e.target.closest('.sb .row');if(sd){mwState.side=sd.dataset.s;mwState.sel=0;mwState.q='';mwState.col='side';draw();root.querySelector('.mw').focus();return}
-    const r=e.target.closest('.cl .row');if(r){const i=+r.dataset.i;if(i===mwState.sel&&mwState.col==='list'){const it=mwState.L[i];copy(it.k,it.x)}mwState.sel=i;mwState.col='list';draw();root.querySelector('.mw').focus();return}
-    const a=e.target.closest('[data-act]');if(a){const it=mwState.L[mwState.sel];if(a.dataset.act==='copy')copy(it.k,it.x);else{togglePin(it.k,it.x);draw()}return}
+    const r=e.target.closest('.cl .row');if(r){const i=+r.dataset.i;if(i===mwState.sel&&mwState.col==='list'){const it=mwState.L[i];mcopy(it.k,it.x)}mwState.sel=i;mwState.col='list';draw();root.querySelector('.mw').focus();return}
+    const a=e.target.closest('[data-act]');if(a){const it=mwState.L[mwState.sel];if(a.dataset.act==='copy')mcopy(it.k,it.x);else{togglePin(it.k,it.x);draw()}return}
     const rn=e.target.closest('td.rn[data-role]');if(rn){mwState.side='role:'+rn.dataset.role;mwState.sel=0;draw();return}
     const g=e.target.closest('td.g[data-gate]');if(g){mwState.side='stages';mwState.sel=STAGES.findIndex(s=>s.id===g.dataset.gate);draw()}};
   root.onkeydown=e=>{const cmd=e.metaKey||e.ctrlKey;if(e.target.id==='mq')return;
@@ -276,7 +334,7 @@ function Main(root,reveal){
     else{const L=mwState.L||[];
       if(e.key==='ArrowDown')mwState.sel=Math.min(mwState.sel+1,L.length-1);else if(e.key==='ArrowUp')mwState.sel=Math.max(mwState.sel-1,0);
       else if(e.key==='ArrowLeft'||e.key==='Escape'){mwState.col='side';logEv('back')}
-      else if(e.key==='Enter'){if(L[mwState.sel])copy(L[mwState.sel].k,L[mwState.sel].x)}
+      else if(e.key==='Enter'){if(L[mwState.sel])mcopy(L[mwState.sel].k,L[mwState.sel].x)}
       else if(cmd&&e.shiftKey&&e.key.toLowerCase()==='p'){if(L[mwState.sel])togglePin(L[mwState.sel].k,L[mwState.sel].x)}else return}
     e.preventDefault();draw();root.querySelector('.mw').focus();root.querySelector('.on.f')?.scrollIntoView({block:'nearest'})};
   draw();root.querySelector('.mw').focus();
@@ -293,19 +351,22 @@ function show(v,reveal){cur=v;document.querySelectorAll('.bar [data-v]').forEach
   if(location.hash!=='#'+(v==='Q'?'quick':'main'))history.replaceState(null,'','#'+(v==='Q'?'quick':'main'));
   const d=$('#desk');d.onclick=null;d.onkeydown=null;d.innerHTML='';v==='Q'?Quick(d):Main(d,reveal);mark();logEv('open')}
 document.querySelectorAll('.bar [data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v));
+const drawSeg=()=>document.querySelectorAll('.bar [data-qm]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.qm===LOG.qmode));
+document.querySelectorAll('.bar [data-qm]').forEach(b=>b.onclick=()=>{LOG.qmode=b.dataset.qm;save();drawSeg();show('Q')});drawSeg();
 addEventListener('keydown',e=>{if(e.altKey&&(e.code==='Digit1'||e.code==='Digit2')){show(e.code==='Digit1'?'Q':'M');e.preventDefault()}if(e.key==='Escape'&&$('#ov').classList.contains('show'))$('#ov').classList.remove('show')});
 $('#onlyOn').onchange=e=>{onlyOn=e.target.checked;show(cur)};
 const med=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
-function stats(k){const E=LOG.events.filter(e=>e.p===k),c=E.filter(e=>e.type==='copy');return{opens:E.filter(e=>e.type==='open').length,copies:c.length,med:med(c.map(e=>e.ms)),miss:E.filter(e=>e.type==='miss').length,back:E.filter(e=>e.type==='back').length,rate:LOG.ratings[k]||0}}
-function record(){const N={Q:'快速取用',M:'主窗口'};
-  $('#panel').innerHTML=`<h2 style="margin:0 0 6px;font-size:18px">使用记录（本浏览器）</h2><p class="mute">两扇窗是同一个应用的两部分，不互相淘汰。看的是：各自真实被用来做什么、打开到复制要多久、哪里找不到。一天后点「复制全部记录」发给 Claude。</p>
-  <table class="rec"><thead><tr><th>窗口</th><th>打开</th><th>复制</th><th>打开到复制中位</th><th>搜不到</th><th>回退</th><th>明天还想用吗（1–5）</th></tr></thead><tbody>
-  ${['Q','M'].map(k=>{const s=stats(k);return`<tr><td>${N[k]}</td><td class="n">${s.opens}</td><td class="n">${s.copies}</td><td class="n">${s.med==null?'—':(s.med/1000).toFixed(1)+' 秒'}</td><td class="n">${s.miss}</td><td class="n">${s.back}</td><td class="rate">${[1,2,3,4,5].map(n=>`<button aria-pressed="${s.rate===n}" data-rk="${k}" data-rn="${n}">${n}</button>`).join('')}</td></tr>`}).join('')}</tbody></table>
+function stats(k){const E=LOG.events.filter(e=>e.p===k),c=E.filter(e=>e.type==='copy');return{opens:E.filter(e=>e.type==='open').length,copies:c.length,browse:c.filter(e=>e.src==='browse').length,med:med(c.map(e=>e.ms)),miss:E.filter(e=>e.type==='miss').length,back:E.filter(e=>e.type==='back').length,rate:LOG.ratings[k]||0}}
+const KEYS=['Q:pano','Q:recent','M'];
+function record(){const N={'Q:pano':'快速取用 · 全景','Q:recent':'快速取用 · 置顶 + 最近',M:'主窗口'};
+  $('#panel').innerHTML=`<h2 style="margin:0 0 6px;font-size:18px">使用记录（本浏览器）</h2><p class="mute">两扇窗是同一个应用的两部分，不互相淘汰。快速取用分「全景」「置顶 + 最近」两种打开方式比较（顶部切换）：看打开到复制要多久、多少次不用打字就找到、哪里找不到。两种各用够 15 次复制后，点「复制全部记录」发给 Claude。</p>
+  <table class="rec"><thead><tr><th>窗口</th><th>打开</th><th>复制</th><th>不打字直接复制</th><th>打开到复制中位</th><th>搜不到</th><th>回退</th><th>明天还想用吗（1–5）</th></tr></thead><tbody>
+  ${KEYS.map(k=>{const s=stats(k);return`<tr><td>${N[k]}</td><td class="n">${s.opens}</td><td class="n">${s.copies}</td><td class="n">${s.copies?Math.round(s.browse/s.copies*100)+'%':'—'}</td><td class="n">${s.med==null?'—':(s.med/1000).toFixed(1)+' 秒'}</td><td class="n">${s.miss}</td><td class="n">${s.back}</td><td class="rate">${[1,2,3,4,5].map(n=>`<button aria-pressed="${s.rate===n}" data-rk="${k}" data-rn="${n}">${n}</button>`).join('')}</td></tr>`}).join('')}</tbody></table>
   <div class="btns" style="margin-top:12px"><button id="cpLog">复制全部记录</button><button id="clrLog">清空记录</button><button id="closeP">关闭（Esc）</button></div>`;$('#ov').classList.add('show')}
 $('#recBtn').onclick=record;
 $('#panel').onclick=e=>{const r=e.target.closest('[data-rk]');if(r){LOG.ratings[r.dataset.rk]=+r.dataset.rn;save();record();return}
   if(e.target.id==='closeP')$('#ov').classList.remove('show');
-  if(e.target.id==='cpLog'){const t=JSON.stringify({summary:{Q:stats('Q'),M:stats('M')},events:LOG.events,ratings:LOG.ratings,pins:LOG.pins});try{navigator.clipboard.writeText(t).then(()=>toast('记录已复制'),()=>fallback(t,()=>toast('记录已复制')))}catch(_){fallback(t,()=>toast('记录已复制'))}}
+  if(e.target.id==='cpLog'){const t=JSON.stringify({summary:Object.fromEntries(KEYS.map(k=>[k,stats(k)])),events:LOG.events,ratings:LOG.ratings,pins:LOG.pins,snapshot:DATA.snapshot||null});try{navigator.clipboard.writeText(t).then(()=>toast('记录已复制'),()=>fallback(t,()=>toast('记录已复制')))}catch(_){fallback(t,()=>toast('记录已复制'))}}
   if(e.target.id==='clrLog'){if(e.target.dataset.sure){LOG.events=[];LOG.ratings={};save();record()}else{e.target.dataset.sure=1;e.target.textContent='再点一次确认清空'}}};
 $('#ov').onclick=e=>{if(e.target.id==='ov')$('#ov').classList.remove('show')};
 show(location.hash==='#main'?'M':'Q');
