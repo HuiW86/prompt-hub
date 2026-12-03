@@ -32,6 +32,7 @@ related:
 | ADR 001–004、006–010、014、017、027 | Accepted | 基础设施决策，继续有效 |
 | 其余 ADR 005–035 | Superseded | 被 ADR-036 / 038 取代，只作历史 |
 | 设计文档 03–08、10、11 | frozen | 描述旧应用；需要时按方法论 v1.3 重写 |
+| `docs/standards/system-design-method.md` | v0.1 draft | 体系设计方法，签字后迁入 Notion |
 | `docs/design/CHANGELOG.md`、`HANDOFF.md` | 有效 | 变更记录与跨会话断点 |
 | `docs/learnings.md`、`docs/postmortems/` | 有效 | 经验记录 |
 

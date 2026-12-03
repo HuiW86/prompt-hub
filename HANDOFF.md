@@ -11,19 +11,19 @@
 - PR #61：ADR-036 Accepted
 - PR #62：宪法 v2.0 ratified、01-spec v1.0 active、ADR-037 Accepted；顺带修复 doc-governance 版本指针误报（此前 main 的 frontend CI 一直是红的）
 - PR #64：重构总方案 v1.0 active、ADR-038 Accepted；跟踪 issue #63
+- M1（Notion）：门三件套、自主度等级与把关人；流程模板五条；RACI 每阶段恰一个 A；交付物验收依据；改名系统提示词、流程经理；提示词库新增字段与 4 条新提示词（明细见 CHANGELOG 2026-12-02 M1 条）
 - M0：关闭 PR #34、#48、#51（可用部分并入总方案）；ADR 005、011、013、015、016、018–026、028–035 标 Superseded；设计文档 03–08、10、11 冻结（doc-governance 新增 `frozen` 状态）；CLAUDE.md、MANIFEST（v1.25）、本文件改为指向重构入口
 
 ## In Progress
 
-- M1：Notion 按 ADR-037 调整结构，写入总方案附录 A 的提示词
+- M1 收尾：体系设计方法初稿 `docs/standards/system-design-method.md` 待 HuiW86 审
 
 ## Next Actions
 
 ### 重构（以 issue #63 为准）
 
-1. M1 Notion：门三件套、自主度等级、把关人；流程模板改五条；RACI 总调度改流程经理·协作并重分 A；交付物验收依据；「设定」改名「系统提示词」；环节「原则」改「标准」；附录 A 提示词入库（待过滤）
-2. M1 体系设计方法初稿（repo），缺的四项逐条找出处
-3. M2 做深产品经理、架构师、工程师，按 Stage-Gate 中等版走一次真实交接
+1. HuiW86 审：体系设计方法初稿；Notion 中 5 条待过滤提示词与 2 条新流程模板；列出「标准变更」的预先授权清单
+2. M2 做深产品经理、架构师、工程师，按 Stage-Gate 中等版走一次真实交接
 
 ### 基础设施旧账（重构后仍有效，编号沿用旧账）
 
