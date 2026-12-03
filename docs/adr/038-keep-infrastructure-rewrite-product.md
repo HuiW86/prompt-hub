@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Proposed
+status: Accepted
 author: ai
 created: 2026-12-02
 description: 重构方式——同一仓库内保留基础设施（桌面壳、快捷键唤起、签名公证、自动更新、发布 CI、SQLite 底座、工程守门），产品功能（数据模型与全部界面）在新目录从零重写，切换后一次删除旧产品层；旧 ADR 按层标为有效或被取代，旧设计文档冻结
@@ -23,7 +23,7 @@ related:
 
 ## 2. Status
 
-`Proposed`
+`Accepted`（2026-12-02，HuiW86 签字）
 
 ## 3. Context
 
