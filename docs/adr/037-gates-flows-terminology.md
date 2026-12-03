@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Proposed
+status: Accepted
 author: ai
 created: 2026-12-02
 description: 补齐 ADR-036 中仍属自创的部分——门按 Stage-Gate 三件套（门交付物、门标准、门决定），人工参与按 Feng 等人的五级自主度标注，流程模板改用 Stage-Gate 分级版本与 ITIL 变更类型，交付物验收改用各自领域标准，环节「原则」改「标准」（PDCA），总调度改为 Stage-Gate 流程经理；并立术语原则：名称沿用出处，不造新词
@@ -22,7 +22,7 @@ related:
 
 ## 2. Status
 
-`Proposed`。ADR-036 已签字，按项目规则不改其原文；本 ADR 签字后，ADR-036 中对应条款以本 ADR 为准。
+`Accepted`（2026-12-02，HuiW86 签字）。ADR-036 按项目规则不改原文；其子决策 8、13、14、15 及 §5.1 中的相应命名以本 ADR 为准。
 
 ## 3. Context
 

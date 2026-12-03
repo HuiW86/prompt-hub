@@ -4,7 +4,7 @@ project: prompt-hub
 version: v1.0
 created: 2026-04-23
 last_modified: 2026-12-02
-status: draft  # v1.0 待 HuiW86 签字；签字后改为 active
+status: active  # v1.0 2026-12-02 HuiW86 签字
 author: human  # 🧑 人主笔；v1.0 由 HuiW86 于 2026-12-02 授权 Claude 起草，HuiW86 签字（CLAUDE §5.2）
 related: [[02-constitution]], [[036-ai-org-system]], [[03-product-spec]], [[06-prd]]
 description: Prompt Hub 产品定义——AI 组织的能力地图与取用台：定位、设计原则、组织模型、三项价值、不做什么、开放问题
@@ -185,4 +185,4 @@ agent 侧用 Claude 插件与 Agent Skills 标准；运行底座另行选型（P
 | 日期 | 版本 | 说明 |
 |---|---|---|
 | 2026-04-23 – 2026-09-04 | v0.1–v0.8 | 「AI 编程手动挡仪表盘」定位，九条哲学、三层资产、认知相位等（见 git 历史） |
-| 2026-12-02 | v1.0 | 依据 ADR-036 重写：定位改为 AI 组织的能力地图与取用台；设计原则、组织模型、三项价值、不做什么、开放问题全部重写；门、流程模板与名称按 ADR-037 采用公认框架。HuiW86 授权 Claude 起草，待签字 |
+| 2026-12-02 | v1.0 | 依据 ADR-036 重写：定位改为 AI 组织的能力地图与取用台；设计原则、组织模型、三项价值、不做什么、开放问题全部重写；门、流程模板与名称按 ADR-037 采用公认框架。HuiW86 授权 Claude 起草，2026-12-02 签字 |

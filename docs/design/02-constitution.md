@@ -4,7 +4,7 @@ project: prompt-hub
 version: v2.0
 created: 2026-05-19
 last_modified: 2026-12-02
-status: proposed  # v2.0 待 HuiW86 签字；签字后改为 ratified
+status: ratified  # v2.0 2026-12-02 HuiW86 签字
 author: human  # 🧑 人主笔；v2.0 由 HuiW86 于 2026-12-02 授权 Claude 起草，HuiW86 签字（CLAUDE §5.2）
 audience: [human, ai]
 description: prompt-hub 项目宪法——10 条不可违反铁律。违反任一条，项目即转型，不再是同一个项目。
@@ -110,4 +110,4 @@ Prompt Hub 承载组织知识（组织图、门、流程模板、角色与其能
 | 2026-05-19 | v1.0 | 初版 8 条：A1/A2/A3 + B1/B2 + C1 + D1 + E1 | — |
 | 2026-06-01 | v1.1 | D1 补「反向边界」：MCP write server ≠ 内嵌 LLM SDK | ADR-015 |
 | 2026-11-12 | v1.2 | B2 证伪条件收窄到数据层，补「界面边界」（2026-11-13 HuiW86 签字） | ADR-031 |
-| 2026-12-02 | v2.0 | 重写为 10 条。退役 B1「资产三层模型」、B2「协议层与任务层物理分离」；新增 B1 Notion 唯一编辑源、B2 采用公认框架、B3 维度不混用、D2 不运行任务；A1、A2、A3、C1、D1、E1 保留并按新定位更新措辞。B2 同时约束术语，不造新词。（HuiW86 授权 Claude 起草，待签字） | ADR-036、ADR-037 |
+| 2026-12-02 | v2.0 | 重写为 10 条。退役 B1「资产三层模型」、B2「协议层与任务层物理分离」；新增 B1 Notion 唯一编辑源、B2 采用公认框架、B3 维度不混用、D2 不运行任务；A1、A2、A3、C1、D1、E1 保留并按新定位更新措辞。B2 同时约束术语，不造新词。（HuiW86 授权 Claude 起草，2026-12-02 签字） | ADR-036、ADR-037 |
