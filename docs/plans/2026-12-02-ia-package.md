@@ -4,7 +4,7 @@ project: prompt-hub
 version: v0.2
 created: 2026-12-02
 last_modified: 2026-12-03
-status: draft  # 待树测试；测试通过后并入 03 product-spec（含 04 user-flows、08 sitemap 的内容）
+status: draft  # 2026-12-03 起不再单独送签：作为原型漏斗的方向 A 参与比较，树测试并入漏斗第 2 步（见 2026-12-03-prototype-funnel）
 author: ai
 description: 新应用的信息架构交付包（按「产品界面与交互设计」技能与知识库三层方法）——故事地图、对象地图、导航树与术语表、关键流程、屏幕清单、每屏五态、设置分组、参考产品拆解、树测试题
 related:
