@@ -23,11 +23,9 @@ related:
 
 ## §1 一句话定位
 
-prompt-hub 是 **AI 编程手动挡阶段的桌面仪表盘**——主形态快捷键唤起全屏窗口，辅形态副屏常驻视图，承载提示词资产的展示/调用/沉淀，以及人机协议对齐。
+prompt-hub 是 **AI 组织的能力地图与取用台**（[[036-ai-org-system]]）：把业务域、生命周期、门、角色分工、角色与交付物组织成一张图；应用负责跨工具取用、一眼看全、数据，角色插件负责把角色交给 agent。它是 AI OrgOS 的「专业能力与资源中心」，不运行任务。
 
-**核心目的**（[[031-panorama-default-view]]）：一眼看到全局，一键贴出，每次都记数。唤起后默认进入「全景」工作区，原仪表盘为「管理」工作区。
-
-完整定位见 [[01-spec#1.1]]。
+完整定位见 [[01-spec#1.1]]。2026-12-02 起旧定位（手动挡仪表盘、三层资产、认知相位）停止生效；代码仍是旧结构，按 ADR-036 §7 分步重写。
 
 ---
 
@@ -71,14 +69,14 @@ pnpm bench:hotkey-wake                                    # show()+set_focus() R
 
 ### 热区（始终注入）
 - `CLAUDE.md`（本文件） — AI 进场基线
-- `docs/design/02-constitution.md` — 8 条铁律
-- `docs/design/01-spec.md` — 项目定位与九条哲学
+- `docs/design/02-constitution.md` — 10 条铁律（v2.0）
+- `docs/design/01-spec.md` — 项目定位与八条设计原则（v1.0）
 - `HANDOFF.md` — 跨会话断点
 
 ### 温区（按需取用，按 description 召回）
-- `docs/design/06-prd.md` — 写后端 / 数据层时
-- `docs/design/03-product-spec.md` — 写 UI 时
-- `docs/design/05-design-spec.md` — 写 CSS / 视觉时
+- `docs/design/06-prd.md`（v0.19）— 写后端 / 数据层时
+- `docs/design/03-product-spec.md`（v0.35）— 写 UI 时
+- `docs/design/05-design-spec.md`（v0.29）— 写 CSS / 视觉时
 - `docs/design/CLAUDE-DESIGN.md` — 用 Claude Design (claude.ai/design) 设计 UI 时（L5 sticky context）
 - `docs/workflows/claude-design-prompts.md` — 在 Claude Design 跑 task 时（L5 prompt 模板 + 迭代 checklist）
 - `docs/plans/prompt-hub-mvp.md` — 实施任务清单
@@ -101,15 +99,11 @@ pnpm bench:hotkey-wake                                    # show()+set_focus() R
 
 **失败案例**：旧 `#1D9E75` 字面量混入代码导致颜色不一致，2026-05-18 全量替换为 `var(--color-task-border)`。
 
-### 4.2 数据模型严守三层
-任何新增资产类型前，先确认能否归入 Modifier / Composition / Macro。**不允许引入第 4 层资产**（违反 [[02-constitution#B1]]）。
+### 4.2 结构与术语不自创
+新增分类维度、层级或枚举值前，先找到公认框架出处并写进 ADR（[[02-constitution#B2]]）；一个字段只表达一个维度（[[02-constitution#B3]]）。名称同样沿用出处：起名前先问「这个词在哪里有定义」，答不上来就用白话直述或删掉这个概念，不造新词（对照表见 [[037-gates-flows-terminology#5.8]]）。
 
-### 4.3 协议层与任务层分离
-新增功能涉及 AlignmentPhrase / Phase / SOP / Macro 时，必须自检 [[02-constitution#B2]] 物理分离约束：
-- AlignmentPhrase 不出现在 Composition 工作台
-- SOP 不引用 AlignmentPhrase
-- AlignmentPhrase 不被拼进 Composition
-- 例外（[[031-panorama-default-view]]）：全景工作区按意图并列展示各类条目，不构成违反；「管理」工作区的 `MacroGrid` / `ScenePanel` / `ModifierGrid` / `SopProgress` 仍零引用对齐话术（`b2-separation.test.ts` 不放宽）
+### 4.3 应用只读，不运行任务
+应用不提供组织结构与内容正文的编辑入口（[[02-constitution#B1]]），不建任务单、状态、派发或执行日志（[[02-constitution#D2]]）。旧代码中的三层资产编辑、场景、SOP、对齐话术等按 ADR-036 §7 第 6、7 步退役；退役前不要在其上新增功能。
 
 ### 4.4 性能预算
 任何主形态相关代码必须保持唤起 ≤ 200ms P95（[[02-constitution#C1]]）。涉及主形态启动路径的改动需附 benchmark。
@@ -189,15 +183,15 @@ AI 不得擅自起草人主笔文档（spec / constitution），可起草共创 
 
 1. **不要内嵌 LLM SDK 用于话术生成**——违反 [[02-constitution#D1]]，工具会退化为"AI 话术陈列馆"
 2. **不要写自动发送话术给 AI 的逻辑**——违反 spec §8.3，破坏"思考的缓冲"
-3. **不要让 AlignmentPhrase 与 Macro 互转、被拼进 Composition 或进入 SOP**——违反 [[02-constitution#B2]]，破坏协议/任务分离（全景工作区按意图并列展示不算，见 [[031-panorama-default-view]]；「管理」工作区的任务层组件仍不得引用对齐话术）
-4. **不要引入 Scene/Macro/Phase 的嵌套子层级**——违反 spec §8.4
+3. **不要在应用里加编辑或任务运行功能**——违反 [[02-constitution#B1]] / [[02-constitution#D2]]
+4. **不要自创分类、名词或混用维度**——违反 [[02-constitution#B2]] / [[02-constitution#B3]]；每层结构与名称以 ADR-036、ADR-037 的参考框架为准
 5. **不要把数据上传到任何外部服务**——违反 [[02-constitution#A2]]，话术含隐私指纹
 6. **不要给设计文档就地补丁**——必须走方法论 §7 八步上游回流（例外两条：§5.1.1 减法快车道，四类纯删除改动只记 CHANGELOG；§5.1.2 记录类内容反查归档，不进人审队列）
 7. **任何 dependency major version bump 必须开 ADR**——技术栈全部锁定见 [[09-tech-stack#§3]]，bump 流程见 [[09-tech-stack#§8]]
    - ✅ **已解锁**：D1（Tauri 2.x）/ D2（React 19.2）/ D3（rusqlite 0.32）/ D4（pnpm 10.x）/ D6（Zustand 5）/ D9（macos-private-api）/ D10（CSS Modules）/ D11（测试栈）；D5（Vite 7.x）+ D7（quick-shortcut plugin）由 D1 自动锁定
    - ⏳ **仍 pending**：D8（prompt-combiner 复用，[[005-prompt-combiner-reuse]] Proposed）— 等 omar 提供仓库后调研，不阻塞第一阶段 MVP
 8. **不要复用 prompt-combiner 旧代码而不等 ADR-005 Accepted**——见 [[09-tech-stack#§3-D8]]
-9. **不要让 AI 起草 spec / constitution**——这是 🧑 人主笔文档（§5.2）
+9. **不要让 AI 起草 spec / constitution**——这是 🧑 人主笔文档（§5.2）；HuiW86 明确授权时例外（2026-12-02 授权起草宪法与 01-spec 的重写版），仍须其签字
 10. **不要写根 README.md 重复本文件**——根目录暂无 README，CLAUDE.md 是单一入口；`docs/design/README.md` 是文档索引表（破例，与本条不冲突）
 
 ---
@@ -206,6 +200,7 @@ AI 不得擅自起草人主笔文档（spec / constitution），可起草共创 
 
 > 本节只留指针，不留编年史。事实明细以 `docs/design/CHANGELOG.md` 日期条目、对应 ADR 与 [[HANDOFF]] 为准。
 
+- **重构（2026-12-02）**：ADR-036 Accepted（PR #61）——重构为 AI 组织体系；ADR-037 Accepted（门、流程模板、术语采用公认框架）；宪法 v2.0 ratified、01-spec v1.0 active（PR #62，2026-12-02 签字）；Notion 结构骨架已建（业务域、生命周期阶段与门、交付物、角色分工 RACI、流程模板）；实施顺序见 ADR-036 §7。下列旧状态仅作历史参考。
 - **项目阶段**：S1 进行中，**M0 四项交付全绿**（含 M0-4 Developer ID 签名公证，runbook [[m0-4-macos-signing]]）；MCP 写管线 M-X.1–X.4 + 草稿收件箱 UI 已收口（ADR-015，明细见 [[07-features#§4]] 节奏表 2026-06-03 起各行）；资产编辑 AE P1–P4 收口，后随「UI 减负」Modifier/Composition 编辑 UI `withdrawn`、Tab cycle 回落 6 区（[[07-features#3.8]] + [[03-product-spec#13.4]]）；Promptscape 设计吸收落地（ADR-018 + 补遗-1，CHANGELOG 2026-06-25）；flat 视觉锚点被推翻转 subtle elevation（ADR-019，CHANGELOG 2026-06-26）
 - **文档体系**：13 核心 + L5 协作契约 2 + MANIFEST v1.24——product-spec **v0.35 ratified** / design-spec **v0.29 ratified** / prd **v0.19 ratified**（2026-11-15 HuiW86 签字，技能工作区，issue #28 / PR #35 / ADR-033）；前一版 product-spec v0.34 / design-spec v0.28（2026-11-14 HuiW86 签字，设置弹窗分组行，issue #29 / PR #30；前一版 v0.33 / v0.27 同日签字，字号可调 + 悬停全文预览，issue #25 / PR #26）/ prd **v0.18 ratified**（2026-11-14 随 ADR-032「全景按工作阶段分列」同批签字，PR #24，product-spec v0.32 / design-spec v0.26 同批；前一版 product-spec v0.31 / design-spec v0.25 / prd v0.17 均 ratified）/ features **v1.37** / test-spec **v0.21**（记录类，反查归档）；此前 design-spec v0.25 于 2026-11-14 签字（全景视觉精修 V-01，issue #19）/ prd v0.17 ratified（三份图纸 2026-11-13 同批签字，第 65 项回流；裁点「唤起回到全景」同日实装） / ops-spec **v0.5 ratified** / spec v0.8 / constitution **v1.2 ratified**（2026-11-13 B2 修订签字）/ tech-stack v1.4（2026-09-05 人审批次 ⑩：product-spec v0.27 + ops-spec v0.5 同批签字，两个裁点均按推荐通过，见 CHANGELOG 2026-09-05；2026-09-04 判据撤销：omar 撤销 features §1 `verified` 的判据 ② ③（进过一次已 publish 的 release / 自用 ≥1 周无回归），判据自此**只剩留证一条**——② ③ 可核但**不可作为**，留证已完备的行只能等日历，`verified` 因此从「验过没有」滑成「够不够老」；「用了一周没出问题」的信号回到 omar 自己的判断，外部使用者位置不动（[[HANDOFF]] 第 19 项）。**唯一动状态的一行**是「删除可撤销」`done`→`verified`，矩阵 **71 verified / 6 done / 1 in-progress / 14 planned = 92**（合计不变），§7 缺口表 7→6 且自此只登记「缺留证」一种缺口，涟漪 test-spec v0.10；2026-09-03 人审批次 ⑧：ADR-028 回流的三份图纸**同批签字**——prd v0.14 / product-spec v0.25 / design-spec v0.22，**批次内无新决策**，两个裁点都是照签已 Accepted 的子决策 3（六处确认框改一键 + 撤销）与 6（导出含废纸篓），其余全是这两条的必然涟漪；本批的实在收获是**销掉 prd §6.1 挂了三个版本的自相矛盾**——旧文承诺 `deprecated = true`、实装是硬删，现两边都已改正。同日按 §5.1.2 反查归档四份记录类文档：test-spec 连跳两版至 **v0.9**（ADR-028 P0+P1 涟漪 + G5 门记录，两轮反查各抓出 8 处 / 5 处不一致）、features 连跳两版至 **v1.23**（矩阵 91→92，G5 八项全过但受当时判据 ② ③ 所限一行都升不了 `verified`，次日判据撤销后补升）；同日人审批次 ⑦：omar 只签一条契约「编辑器已打开时再按一次锚点 = 无事发生」，product-spec v0.24 / design-spec v0.21 随之 ratified，并首次按 §5.1.2 反查归档 test-spec v0.7（ts-recheck 62 核 / 8 修正 / 21 无法核）；2026-09-02 G4 真机走查：features v1.20 32 行升 verified、test-spec v0.6 §4.3 走查记录 + 三缺陷；2026-09-01 人审批次 ①–⑥：features v1.19 `verified` 判据修订 + 37 行升 verified，test-spec v0.5 / prd v0.13 ratified，product-spec v0.23 / design-spec v0.20 补 ADR-024 与 reshape 旧账回流后 ratified；同日对账日：features v1.18 合计 88→91 + §7 重写，prd/ops-spec/user-flows/spec 四份 `pre-code` 转出；2026-08-20 两轮回流：ADR-027 → v0.20/v1.15/v0.4/v0.13，ADR-025 → v0.19/v0.18/v1.14/v0.3；此前 2026-08-19 两轮：ADR-026 回流 → v0.17/v0.16/v1.12，走查缺陷裁决 → v0.18/v0.17/v1.13）；L5 派生 [[CLAUDE-DESIGN]] v0.2（⚠️ 待 omar 重传）+ [[claude-design-prompts]] v0.1。
 
