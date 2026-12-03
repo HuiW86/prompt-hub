@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"></head><body>
+<p class="cap">低保真 2｜组织图：阶段 × 角色（RACI），列底是门；选流程模板高亮路径；点门在右侧看门标准</p>
+<div class="win"><div class="bar"><div class="search">搜索提示词、角色、门、交付物…</div><span class="crumb">研发生产 › <b>组织图</b></span><span class="btn">流程模板：Stage-Gate 中等版 ▾</span></div>
+<div class="body"><div class="side"><div class="on">组织图</div><div>组织过程资产</div><div style="margin-top:14px;color:#888">图例</div><div><span class="chip" style="background:#555;color:#fff">R 主责</span></div><div><span class="chip" style="background:#999;color:#fff">A 批准</span></div><div><span class="chip" style="background:#ddd">C 协作</span></div><div><span class="chip gap">空 = 缺口</span></div></div>
+<div class="main" style="padding-right:312px"><table>
+<tr><th style="width:90px"></th><th class="st">商机发现<span class="dl">商业论证</span></th><th class="st hl">需求定义<span class="dl">PRD</span></th><th class="st hl">方案设计<span class="dl">架构·ADR·交互稿</span></th><th class="st hl">开发<span class="dl">代码变更</span></th><th class="st hl">验证<span class="dl">测试报告</span></th><th class="st hl">交付<span class="dl">发布记录</span></th><th class="st">运营</th><th class="st">复盘</th></tr>
+<tr><td class="role">产品经理</td><td class="C">C</td><td class="R">R</td><td class="C">C</td><td class="E"></td><td class="C">C</td><td class="E"></td><td class="E"></td><td class="C">C</td></tr>
+<tr><td class="role">架构师</td><td class="E"></td><td class="C">C</td><td class="R">R</td><td class="C">C</td><td class="E"></td><td class="E"></td><td class="E"></td><td class="C">C</td></tr>
+<tr><td class="role">工程师</td><td class="E"></td><td class="C">C</td><td class="A">A</td><td class="R">R</td><td class="C">C</td><td class="E"></td><td class="E"></td><td class="C">C</td></tr>
+<tr><td class="role">QA</td><td class="E"></td><td class="C">C</td><td class="E"></td><td class="A">A</td><td class="R">R</td><td class="C">C</td><td class="E"></td><td class="C">C</td></tr>
+<tr><td class="role">DevOps</td><td class="E"></td><td class="E"></td><td class="E"></td><td class="E"></td><td class="A">A</td><td class="R">R</td><td class="C">C</td><td class="C">C</td></tr>
+<tr><td class="role">流程经理</td><td class="C">C</td><td class="C">C</td><td class="C">C</td><td class="C">C</td><td class="C">C</td><td class="C">C</td><td class="C">C</td><td class="C">C</td></tr>
+<tr><td class="role">HuiW86</td><td class="A">A</td><td class="A">A</td><td class="E"></td><td class="E"></td><td class="E"></td><td class="A">A</td><td class="E"></td><td class="A">A</td></tr>
+<tr><td class="role" style="color:#888">门</td><td class="gate">批准者</td><td class="gate hl">批准者 ▸</td><td class="gate">观察者</td><td class="gate">观察者</td><td class="gate">观察者</td><td class="gate">批准者</td><td class="gate">观察者</td><td class="gate">批准者</td></tr></table></div></div>
+<div class="panel"><h4>需求定义 · 门</h4><div class="k">门交付物</div>需求规格（PRD）<div class="k">必须满足</div>每条需求满足 ISO/IEC/IEEE 29148 九项特性；范围内外写明；每条有验收用例；下游角色无阻塞意见<div class="k">应该满足</div>需求集完整一致；已排优先级<div class="k">自主度 · 把关人</div>批准者 · HuiW86<div class="k">门决定</div>继续 / 终止 / 暂停 / 返工<div class="k" style="margin-top:14px">⌘K：复制门标准 · 在 Notion 打开</div></div>
+<div class="foot"><span>空格 = 缺口，第一版会很多，这是要看见的</span><span>点角色名 → 角色工作台　点门 → 门标准</span></div></div>
+<p class="note">矩阵按 RACI 通行画法；格内 R/A/C/I；列头写本阶段交付物。行数按角色增长，列数按阶段固定。</p></body></html>
