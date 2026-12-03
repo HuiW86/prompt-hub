@@ -2,7 +2,7 @@
 type: adr
 project: prompt-hub
 id: ADR-013
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 date: 2026-05-25
 description: AlignmentPhrases 从 PhaseBar 子级独立为顶层 region 并加入 Tab cycle（5 → 6 tab-reachable working regions）；追认 ADR-012 Phase 3 已 ship 的代码事实；谱系备注 2026-06-11 AE P2.4 两编辑区入 cycle（6 → 8）
 related:

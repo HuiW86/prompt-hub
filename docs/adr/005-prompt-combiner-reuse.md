@@ -2,7 +2,7 @@
 type: adr
 project: prompt-hub
 id: ADR-005
-status: Proposed
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Proposed
 date: 2026-05-19
 description: prompt-combiner 旧代码复用决策——Proposed 占位，待调研 prompt-combiner 实际形态后填 Decision；Tauri 2.x（ADR-001）已锁定 Rust 后端，候选自然收窄为「重写 / 部分迁移前端组件 / 不复用」
 related:

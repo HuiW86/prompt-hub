@@ -1,12 +1,12 @@
 ---
 type: manifest
 project: prompt-hub
-version: v1.24
+version: v1.25
 status: active
 created: 2026-05-24
-last_modified: 2026-09-23
+last_modified: 2026-12-02
 audience: [human, ai]
-description: prompt-hub 项目前期准备文件总清单——按方法论 v1.3 六层架构（L0 宪法 / L1 产品契约 / L2 工程规格 / L3 实施规格 / L4 索引 / L5 协作契约）+ ADR + 实施方案 + 视觉原型 + AI 上下文 + 工程护栏（CI/gate 测试）。AI 进项目读完 CLAUDE.md 后接读本文件能 1 分钟拿全貌；不写行数（参考性强但易过期）。v1.23：2026-09-04 omar 撤销 [[07-features#§1]] `verified` 判据的 ② ③ 条（进过 publish release / 自用 ≥1 周），判据只剩留证一条——features **v1.24**（「删除可撤销」升 `verified`，矩阵 **71 / 6**，合计仍 92）/ test-spec **v0.10**（§4.1 门的分量）。v1.22：2026-09-03 人审批次 ⑧ + ADR-028 三期落地——prd **v0.14 ratified** / product-spec **v0.25 ratified** / design-spec **v0.22 ratified** 三份图纸同批签字（ADR-028 回流的图纸类 draft 至此清零，ops-spec 的 draft 另有欠账不在本批）；另刷新两份记录类文档（features **v1.23** / test-spec **v0.9**）、§8 的 028 行由「实施未开始」改为 P0/P1/P2 已落地 + G5 门八项全过、§1 与 §11.6 登记**第七道源码级 gate**（`soft-delete-gate`，护栏 8 → 9）。v1.21：2026-09-03 [[028-reversible-delete]] Accepted 登记——ADR 总数 27 → **28**、Accepted 24 → **25**；§8 决策表补齐 022–028 七行（该表自 2026-07-06 起停在 021，表头「21 份」与 §1 概览的 27 长期不符，本版一并订正）。v1.20：2026-09-03 人审批次 ⑦ + 新治理规则「日志不签字」（[[CLAUDE#§5.1.2]]）——product-spec **v0.24 ratified** / design-spec **v0.21 ratified** / test-spec **v0.7 ratified**（首份按 5.1.2 由 AI 反查代码后直接归档的文档，非人审）。v1.16：2026-09-01 文档对账日——features v1.18（合计 88→91、S1/ADR-017 状态纠正、§7 重写）+ prd/ops-spec/user-flows/spec 四份 `pre-code` 转出 + learnings v0.5 收编 HANDOFF 长期风险。v1.15：ADR-027 回流 + 冲突提示 + 密度层立论重写 + ADR-026 两项遗留裁决——product-spec v0.22 / design-spec v0.19 / prd v0.13 / features v1.17 / test-spec v0.5，另修正 prd 行的**版本漂移**（本表记 v0.11，实际早已 v0.12）。⚠️ 其余行仍停在 2026-07-06 口径（未随 ADR-022/025/026 更新），属旧账
+description: prompt-hub 全文件清单。v1.25（2026-12-02）：重构后入口见 §0——宪法 v2.0、01-spec v1.0、ADR-036–038、重构总方案；03–08、10、11 冻结。§1 起为重构前的旧清单，只作历史
 related:
   - CLAUDE
   - 02-constitution
@@ -14,6 +14,29 @@ related:
 ---
 
 # prompt-hub MANIFEST — 前期准备文件清单
+
+## §0 重构后（2026-12-02，ADR-038）
+
+重构入口是 `docs/plans/2026-12-02-refactor-master-plan.md`，进度在 issue #63。本节列出当前有效的文件；§1 起是重构前的旧清单，只作历史，不再维护。
+
+| 文件 | 状态 | 说明 |
+|---|---|---|
+| `CLAUDE.md` | 有效 | AI 进场基线，已按重构改写 |
+| `docs/design/02-constitution.md` | v2.0 ratified | 10 条铁律 |
+| `docs/design/01-spec.md` | v1.0 active | 定位、设计原则、组织模型 |
+| `docs/plans/2026-12-02-refactor-master-plan.md` | v1.0 active | 重构唯一入口，里程碑 M0–M5 |
+| `docs/adr/036-ai-org-system.md` | Accepted | 组织模型与各层参考框架 |
+| `docs/adr/037-gates-flows-terminology.md` | Accepted | 门、流程模板、验收依据、术语 |
+| `docs/adr/038-keep-infrastructure-rewrite-product.md` | Accepted | 重构方式与保留 / 重写 / 删除清单 |
+| `docs/design/09-tech-stack.md` | v1.4 ratified | 基础设施技术栈，继续有效 |
+| ADR 001–004、006–010、014、017、027 | Accepted | 基础设施决策，继续有效 |
+| 其余 ADR 005–035 | Superseded | 被 ADR-036 / 038 取代，只作历史 |
+| 设计文档 03–08、10、11 | frozen | 描述旧应用；需要时按方法论 v1.3 重写 |
+| `docs/design/CHANGELOG.md`、`HANDOFF.md` | 有效 | 变更记录与跨会话断点 |
+| `docs/learnings.md`、`docs/postmortems/` | 有效 | 经验记录 |
+
+---
+
 
 > 本文件是 prompt-hub 的**全文件清单**——按方法论 v1.3 六层架构组织。**只写路径 / 主笔人 / 状态 / 上下游链**，不写行数。
 >

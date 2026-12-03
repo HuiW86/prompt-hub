@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 description: 把「开场对齐台」的四轴坐标接进现有数据模型——Phase 表零改动，形态六段落成六条普通 AlignmentPhrase 分入现有相位；对齐话术新增三列可空坐标（层 / 域 / 模式），复制时拼成前缀；六条中途口令也是 AlignmentPhrase，它们的每一次复制本身就是一笔漂移账，不新增任何「这次出问题了」按钮
 related:
   - 01-spec

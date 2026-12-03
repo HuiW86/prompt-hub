@@ -4,7 +4,7 @@ project: prompt-hub
 version: v0.2
 created: 2026-05-19
 last_modified: 2026-07-02
-status: ratified  # 2026-07-02 人审通过（对齐 03-product-spec v0.13）
+status: frozen  # ADR-038（2026-12-02）；冻结前 ratified
 author: ai  # 🤖 AI 主笔 + 人审（CLAUDE §5.2）
 audience: [human, ai]
 description: prompt-hub 资产对象树 + 区域地图 + 焦点导航（无 URL 路由，桌面双形态语境）；对齐 product-spec v0.13 现状
@@ -16,6 +16,9 @@ related:
   - 019-supersede-flat-visual-anchor
   - 020-restore-protocol-dark-band
 ---
+
+> ⚠️ **已冻结**（ADR-038，2026-12-02）：本文描述重构前的旧应用，仅作历史参考，不再维护。重构入口见 `docs/plans/2026-12-02-refactor-master-plan.md`；需要时按《产品文档体系方法论》v1.3 重写。
+
 
 # Sitemap: prompt-hub
 

@@ -4,7 +4,7 @@ project: prompt-hub
 version: v0.1
 created: 2026-05-19
 last_modified: 2026-09-01
-status: draft  # 2026-09-01 人审批次 ④ omar 裁决：保持 draft。反查 v0.2.0 实装，§2–§8 六处 flow 与实装不符（升级弹窗/导入语义/删除三选项/快捷键冲突/onboarding/iPad 与 localStorage 口径），差异清单见 HANDOFF 第 22 项；共创文档，重写另开会话
+status: frozen  # ADR-038（2026-12-02）；冻结前 draft
 author: co  # 🤝 人机共创（CLAUDE §5.2）
 audience: [human]
 description: prompt-hub 关键用户流程补充——product-spec §4.5 未覆盖的边缘/异常/跨形态流程
@@ -13,6 +13,9 @@ related:
   - 06-prd
   - 08-sitemap
 ---
+
+> ⚠️ **已冻结**（ADR-038，2026-12-02）：本文描述重构前的旧应用，仅作历史参考，不再维护。重构入口见 `docs/plans/2026-12-02-refactor-master-plan.md`；需要时按《产品文档体系方法论》v1.3 重写。
+
 
 # User Flows: prompt-hub
 

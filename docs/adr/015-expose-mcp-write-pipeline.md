@@ -2,7 +2,7 @@
 type: adr
 project: prompt-hub
 id: ADR-015
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 date: 2026-05-27
 description: 暴露 MCP stdio server 给外部 AI 入库——本地 Claude Code 通过 14 tool（5 CRUD + 3 helpers + 6 read）把提示词资产写入 drafts staging 区，omar 跨表事务 promote 后归正式资产；rmcp 1.7 + cargo workspace 4 crate 物理拆分（repo-core + repo-write + prompt-hub + prompt-hub-mcp）保证编译期 Cargo 依赖图就是写入边界
 related:

@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Proposed
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，未签即撤回）；原状态 Proposed
 author: ai
 created: 2026-11-24
 description: 唤起后默认进入新的「快取」视图（单列列表 + 输入即筛选 + 常用位 1–9），全景保留、按 Tab 进入；两视图并存试用两周，用本机临时计数决定全景去留。不改数据库

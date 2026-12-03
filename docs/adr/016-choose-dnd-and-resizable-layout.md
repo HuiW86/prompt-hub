@@ -2,7 +2,7 @@
 type: adr
 project: prompt-hub
 id: ADR-016
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 date: 2026-06-04
 description: 选择 @dnd-kit/react 0.4.x（新版体系）做区域内拖动排序 + react-resizable-panels ^4 做可拖分隔条布局；锁定三依赖引入，校正「v4 仅百分比无 px」假设。支撑 asset-editing-and-adaptive-layout plan P1–P4
 related:

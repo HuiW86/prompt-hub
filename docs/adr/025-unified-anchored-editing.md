@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 description: 编辑体系统一——编辑器脱离宿主文档流改锚定 top layer；organize 升级为选择驱动的键盘处理模式（动作退出导航序列、直接按键、保存即推进）；附带复核 ADR-024 PhaseBar 主角化的布局漂移
 ---
 

@@ -4,7 +4,7 @@ project: prompt-hub
 version: v1.37
 created: 2026-05-19
 last_modified: 2026-11-15
-status: in-progress  # S1 进行中；v0.2.0 已发布（2026-08-20）；进度叙事见 §4 节奏表与 CHANGELOG，当前基线见 §7；v1.37（2026-11-15 · [[033-skill-index]] / PR #35）：新增 §3.19「技能工作区」三行 `done`（无真机留证），合计 117 → **120**，`done` 14 → **17**；v1.36（2026-11-14 · issue #29 / PR #30）：设置弹窗改分组行形态，**矩阵一行不动**——交互契约未变，§3.11「设置弹窗」保持 `verified`，新视觉未经真机目测（记在该行与节奏表）；v1.35（2026-11-14 · G9 真机走查）：§3.18「悬停全文预览」升 `verified`（87 → **88** / `done` 15 → **14**），「字号三档」留证缺重启保留与快捷键两项，仍 `done` 并入缺口表；v1.34（2026-11-14 · issue #25 / PR #26）：新增 §3.18「可读性：字号与全文预览」两行 `done`（无真机留证），合计 115 → **117**，`done` 13 → **15**；v1.33（2026-11-14 · PR #24 真机复验）：全景布局、全景布局数据层两行留证补齐升回 `verified`，矩阵 85 → **87** / 15 → **13**；v1.32（2026-11-14 · [[032-panorama-work-stage-columns]]，PR #24）：全景改按工作阶段分列——§3.17 全景布局、数据层两行因契约变更且未真机复验由 `verified` 退回 `done`，新增「导出 1.5 → 1.6」一行，合计 114 → **115**；v1.31（2026-11-13 · [[HANDOFF]] 第 65 项回流）：新增 §3.17「全景面板与常用网站」八行（[[031-panorama-default-view]] / [[030-website-library]]，代码均已在 `main`）——**G8 真机门**留证齐的三行 `verified`（全景布局 / `⌥` 常用位 / 迁移 0016），其余五行 `done` 并入 §7 缺口表。矩阵 **87 / 12 / 1 / 14 = 114**（`verified` 84 → 87 / `done` 7 → 12 / 合计 106 → 114，其余两格不动）；v1.30（2026-09-06 · [[HANDOFF]] 第 53 项落地）：omar 裁 a，编辑器补上「这次为什么改」输入，§3.15「修订切分点」`done` → **`verified`**——`notes` 写入路径当日落地（4 条前端用例）并**当日真机回查**（改正文 + 填说明写入、留空清空、只改名不动，[[11-test-spec#4.6]]），§7 缺口表该行离表。矩阵 **84 / 7 / 1 / 14 = 106**，前端用例 532 → **536**；v1.29（2026-09-06 · [[HANDOFF]] 第 51 项补验）：§3.15「导出 data schema 1.2 → 1.3」`done` → **`verified`**（真机三步往返，[[11-test-spec#4.6]]），矩阵 **83 / 8 / 1 / 14 = 106**；「修订切分点」**仍 `done`**——打戳半边真机已过，但 `notes` 半边前端没有入口（IPC 收、编辑器不发、product-spec 未画），缺的从「留证」变成「图纸」，待 [[HANDOFF]] 第 53 项裁；v1.28 只改留证备注（G7-7 Dock / Reopen 路径于 2026-09-05 第 47 项装机后在正式版补验通过，[[11-test-spec#4.6]]），**矩阵一行不动**（82 / 9 / 1 / 14 = 106）；v1.27 记 [[029-alignment-coordinates-and-drift-ledger]] 三期落地（P0 `0329520` 数据层 / P1 `345e37f` UI / P2 `3af8308` 归因展示，2026-09-05）**与当日真机门 G7**——§3.15 十行先由 `planned` 全数转 `done`，**同日 G7 跑完后 8 行升 `verified`**（6 项通过 + 1 项缺陷修复后通过，缺陷 D-G7-1 见 [[11-test-spec#4.6]]），**2 行保持 `done`**：「修订切分点」真机只验了反面（只改坐标不打戳），`content` 真变时的打戳仅有 jsdom 与 cargo；「导出 data schema 1.2 → 1.3」真机未做导出导入往返。算式 **82 verified + 9 done + 1 in-progress + 14 planned = 106**（`planned` 24 → 14 / `done` 7 → 9 / `verified` 74 → 82，**合计不变，`in-progress` 一格不动**）；§7 留证缺口表由 7 行增至 **9 行**（§3.15 剩下的两行各占一行，缺的都是留证）；v1.26 新增 §3.16「可靠性底座」四行（[[HANDOFF]] 第 21.3 项：启动 `quick_check` + 三触发快照 + 落盘日志，另加第 33 项升必修的「设置弹窗忙碌中不可关」）——**真机门 G6 五项全通过**，前三行 `verified`、第四行不在 G6 覆盖内保持 `done`，算式 **74 verified + 7 done + 1 in-progress + 24 planned = 106**（`verified` 71 → 74 / `done` 6 → 7，合计 102 → 106，其余两格不动）；v1.25 新增 §3.15「对齐坐标与漂移账」十行全 `planned`（[[029-alignment-coordinates-and-drift-ledger]] 2026-09-04 Accepted，**一行代码未落地**），算式 **71 verified + 6 done + 1 in-progress + 24 planned = 102**（`planned` 14 → 24，合计 92 → 102，其余三格不动）；v1.24 记 omar 2026-09-04 撤销 `verified` 判据 ② ③（进过 publish release / 自用 ≥1 周），判据自此**只剩留证一条**——「删除可撤销」随之由 `done` 升 `verified`，矩阵 70 / 7 → **71 verified / 6 done / 1 in-progress / 14 planned = 92**（合计不变）；v1.22 起按 [[CLAUDE#§5.1.2]]「日志不签字」由 AI 反查代码后直接归档，未进人审队列
+status: frozen  # ADR-038（2026-12-02）；冻结前 in-progress
 author: ai  # 🤖 AI 主笔 + 人审（CLAUDE §5.2）
 audience: [human, ai]
 description: prompt-hub 功能清单运营视图——功能 × 状态 × 测试覆盖 × 版本的单一事实源；查/改功能状态时召回。版本叙事见 CHANGELOG
@@ -26,6 +26,9 @@ related:
   - 028-reversible-delete
   - 029-alignment-coordinates-and-drift-ledger
 ---
+
+> ⚠️ **已冻结**（ADR-038，2026-12-02）：本文描述重构前的旧应用，仅作历史参考，不再维护。重构入口见 `docs/plans/2026-12-02-refactor-master-plan.md`；需要时按《产品文档体系方法论》v1.3 重写。
+
 
 # Features: prompt-hub
 

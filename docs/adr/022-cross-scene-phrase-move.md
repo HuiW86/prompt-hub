@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 description: 跨 Scene 话术移动——新增独立 move_phrase 命令（含撤销 receipt）而非扩展 update_phrase；交互走分层选择器不做拖拽；子决策 2 裁定双路径共存
 ---
 

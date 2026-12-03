@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 description: 删除改为可撤销——资产行原地软删不搬走，保住 id / created_at / order_index / usage 历史；新增第七道源码级闸门堵住「忘记过滤」这一类坑；六处「永久删除？」确认框换成一键 + 撤销 toast；废纸篓只由用户手动清空
 related:
   - 06-prd

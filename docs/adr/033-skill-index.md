@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 author: ai
 created: 2026-11-15
 description: 新增「技能」工作区：技能索引作为与常用网站同类的独立库（不属三层资产、不进废纸篓与备份），复用全景的看板与按键；索引由外部文件整份导入，常用位与逐次使用记录由应用持有；只开六个阶段列，自动触发类与 Muse 内置进底部条
