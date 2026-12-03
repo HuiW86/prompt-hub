@@ -4,7 +4,7 @@ project: prompt-hub
 version: v1.0
 created: 2026-12-03
 last_modified: 2026-12-03
-status: active  # HuiW86 2026-12-03 提出原型漏斗，替代纸面信息架构验证
+status: superseded  # 8 个方向布局为自创，HuiW86 试用后判定不好用；由 2026-12-03-classic-prototypes 取代。原型漏斗方法本身保留在 Notion 组织过程资产
 author: ai
 description: 新应用界面方向用 8 个最小可运行原型筛选：1 天自用 8→4，5 个工作日实测 4→1，胜者写成 M3 规格；替代树测试与纸面评审
 related:
