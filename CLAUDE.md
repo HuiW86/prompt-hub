@@ -70,13 +70,13 @@ pnpm bench:hotkey-wake                                    # show()+set_focus() R
 ### 热区（始终注入）
 - `CLAUDE.md`（本文件） — AI 进场基线
 - `docs/design/02-constitution.md` — 10 条铁律（v2.0）
-- `docs/design/01-spec.md` — 项目定位与九条哲学
+- `docs/design/01-spec.md` — 项目定位与八条设计原则（v1.0）
 - `HANDOFF.md` — 跨会话断点
 
 ### 温区（按需取用，按 description 召回）
-- `docs/design/06-prd.md` — 写后端 / 数据层时
-- `docs/design/03-product-spec.md` — 写 UI 时
-- `docs/design/05-design-spec.md` — 写 CSS / 视觉时
+- `docs/design/06-prd.md`（v0.19）— 写后端 / 数据层时
+- `docs/design/03-product-spec.md`（v0.35）— 写 UI 时
+- `docs/design/05-design-spec.md`（v0.29）— 写 CSS / 视觉时
 - `docs/design/CLAUDE-DESIGN.md` — 用 Claude Design (claude.ai/design) 设计 UI 时（L5 sticky context）
 - `docs/workflows/claude-design-prompts.md` — 在 Claude Design 跑 task 时（L5 prompt 模板 + 迭代 checklist）
 - `docs/plans/prompt-hub-mvp.md` — 实施任务清单
@@ -191,7 +191,7 @@ AI 不得擅自起草人主笔文档（spec / constitution），可起草共创 
    - ✅ **已解锁**：D1（Tauri 2.x）/ D2（React 19.2）/ D3（rusqlite 0.32）/ D4（pnpm 10.x）/ D6（Zustand 5）/ D9（macos-private-api）/ D10（CSS Modules）/ D11（测试栈）；D5（Vite 7.x）+ D7（quick-shortcut plugin）由 D1 自动锁定
    - ⏳ **仍 pending**：D8（prompt-combiner 复用，[[005-prompt-combiner-reuse]] Proposed）— 等 omar 提供仓库后调研，不阻塞第一阶段 MVP
 8. **不要复用 prompt-combiner 旧代码而不等 ADR-005 Accepted**——见 [[09-tech-stack#§3-D8]]
-9. **不要让 AI 起草 spec / constitution**——这是 🧑 人主笔文档（§5.2）；HuiW86 明确授权时例外（2026-12-02 授权起草宪法 v2.0 与 01-spec v1.0），仍须其签字
+9. **不要让 AI 起草 spec / constitution**——这是 🧑 人主笔文档（§5.2）；HuiW86 明确授权时例外（2026-12-02 授权起草宪法与 01-spec 的重写版），仍须其签字
 10. **不要写根 README.md 重复本文件**——根目录暂无 README，CLAUDE.md 是单一入口；`docs/design/README.md` 是文档索引表（破例，与本条不冲突）
 
 ---
