@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 description: Scene 编辑分层化——废除全局编辑态，改属性/结构/内容三层就地编辑；拖拽让位按钮移动；scene.color 定性用户内容色（子项 2026-09-01 omar 复核通过）
 ---
 

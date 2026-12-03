@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 author: ai
 created: 2026-11-14
 description: 全景列由六个意图改为八个工作阶段（与九个相位一一对应，中途仍在底部条）；Composition 与对齐话术一样按相位默认归列；`panorama_placements.group_id` 经 migration `0017` 映射到阶段 id，导出 1.5 → 1.6 且仍能导入 1.5

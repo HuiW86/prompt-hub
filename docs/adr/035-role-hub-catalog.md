@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 author: ai
 created: 2026-11-30
 description: 以角色为入口的能力与资源中心（issue #54）：角色、技能、资源、核心能力、组织公共作为独立库，由 Notion 生成的文件整份导入；应用只读、本地记数；角色关联的提示词按 Notion「本地 ID」指向现有资产；不修宪法

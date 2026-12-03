@@ -2,7 +2,7 @@
 type: adr
 project: prompt-hub
 id: ADR-020
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 date: 2026-07-01
 description: 恢复协议层暗色 band——调和 ADR-018「吸收 Promptscape 暗 band」与 ADR-019「全面中性化」的实现冲突。新增 --band-* 层级固定色 token（双主题恒为深底浅字，light 取设计稿 oklch(0.165)/oklch(0.985) 口径翻译为项目 hex 体系），band 作用域整体重映射中性 token 使内部子组件可读；同批修缮层级编码（ModifierGrid 补「协议层 · 参考」层标记、RecentList 协议徽标撤 --accent 实底改中性描边）。band token 属「位置维度的层级固定色」，不属 ADR-019 所废除的颜色本体论（accent 语义色）本体
 related:

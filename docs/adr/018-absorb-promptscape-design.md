@@ -2,7 +2,7 @@
 type: adr
 project: prompt-hub
 id: ADR-018
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 date: 2026-06-25
 description: 把 Claude Design「Promptscape 全景仪表盘」设计稿按组合 A1+B1+C1+D+E 吸收进现有 Dashboard——改造现有组件而非另起平行实现，保留项目 protocol/task 语义色，不引入 Modifier 右栏，接入既有 store，保留 prompt-hub 名 + 去头像；三处放大决策：任务层 3→2 列、新增 slim Header、省略全局「新建」按钮。新增中性强调色 + 主题三态外观系统。作为本次 5 份文档涟漪的共同上游锚点
 related:

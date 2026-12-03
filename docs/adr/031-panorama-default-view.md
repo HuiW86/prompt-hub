@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 author: co
 created: 2026-11-12
 description: 新增「全景」工作区并设为唤起后的默认视图——一屏同时列出全部条目，主次由使用数据分层而非隐藏，数字键 1–9 一键贴出常用位；原仪表盘保留为「管理」工作区；布局存独立表 `panorama_placements`，不新增资产类型；宪法 B2 删去界面层的「Macro 区展示 AlignmentPhrase」证伪条件，数据层分离不动

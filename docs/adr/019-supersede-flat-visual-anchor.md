@@ -2,7 +2,7 @@
 type: adr
 project: prompt-hub
 id: ADR-019
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 date: 2026-06-25
 description: 推翻 ADR-012 的「反 polish / flat」视觉锚点，引入 elevation（box-shadow）并重审颜色本体论强度，以贴近 Promptscape 设计稿观感；启用 ADR-012 当年明示排除的 Option E。本 ADR 由 AI 起草待 omar 人审。关键校正：颜色本体论与反阴影底线实际住在 design-spec §2.4.1/§8.2（🤝 AI 可起草层），constitution B2 只管结构分离不管颜色——故 Option A（含放弃颜色本体论）无须人主笔改宪法，无人主笔门槛。
 related:

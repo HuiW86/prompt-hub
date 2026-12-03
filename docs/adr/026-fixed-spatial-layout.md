@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 description: 固定空间布局——interactionMode 回归「只改交互语义」的既定作用范围，不再驱动区域重排；双布局收敛为单布局 + 用户可调的纵向分配。起因是实现层的 dual-layout 越过了 product-spec §4.0.7 作用范围 / §13.3 区域 6 位置 / §13.4 Tab 顺序三处已批准契约，且从未开 ADR
 related:
   - 03-product-spec

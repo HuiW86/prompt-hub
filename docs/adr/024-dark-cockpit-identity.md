@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Accepted
+status: Superseded  # by ADR-036 / ADR-038（2026-12-02，随重构退役）；原状态 Accepted
 description: 主形态视觉身份定为深色驾驶舱 + 恒定 violet 品牌色；light 降为显式设置项（推翻 ADR-018 补遗"light 为参考观感"锚点）
 ---
 

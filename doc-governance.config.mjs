@@ -38,7 +38,8 @@ export default {
       ],
       frozen: ["docs/mockups/**", "docs/research/**", "docs/design-handoff/**"],
       // ADRs flip to frozen the moment their frontmatter says Superseded (e.g. ADR-012).
-      frozenStatuses: ["superseded"],
+      // Design docs flip to frozen when ADR-038 retires the old product (2026-12-02).
+      frozenStatuses: ["superseded", "frozen"],
     },
     aliasRules: [
       // ADR-NNN prose references resolve to the on-disk decision record.
@@ -148,6 +149,8 @@ export default {
           "active",
           "done",
           "paused",
+          // ADR-038 (2026-12-02): pre-refactor design docs kept as history only.
+          "frozen",
         ],
       },
     ],
