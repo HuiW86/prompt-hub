@@ -13,6 +13,7 @@ mod commands;
 mod error;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
+mod org;
 
 use commands::AppState;
 
@@ -33,6 +34,24 @@ fn fit_to_active_monitor(window: &tauri::WebviewWindow) {
     if let Some(monitor) = monitor {
         let size = monitor.size();
         let pos = monitor.position();
+        if window
+            .app_handle()
+            .config()
+            .app
+            .windows
+            .iter()
+            .any(|w| w.label == "library")
+        {
+            let scale = monitor.scale_factor();
+            let width = size.width.min((720.0 * scale) as u32);
+            let height = size.height.min((440.0 * scale) as u32);
+            let _ = window.set_size(PhysicalSize::new(width, height));
+            let _ = window.set_position(PhysicalPosition::new(
+                pos.x + ((size.width - width) / 2) as i32,
+                pos.y + ((size.height - height) / 2) as i32,
+            ));
+            return;
+        }
         let _ = window.set_size(PhysicalSize::new(size.width, size.height));
         let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
     }
@@ -74,7 +93,19 @@ pub(crate) fn wake_on_main_thread(window: &tauri::WebviewWindow) {
     #[cfg(not(target_os = "macos"))]
     let _ = window.set_focus();
     #[cfg(target_os = "macos")]
-    macos::wake(window);
+    {
+        macos::wake(window);
+        if window.app_handle().get_webview_window("library").is_some() {
+            // The HUD has a real text input. A key panel with the containing
+            // Tao view as first responder can leave keyboard focus on AXWindow.
+            let _ = window.with_webview(|webview| {
+                let view = unsafe { &*webview.inner().cast::<objc2_app_kit::NSView>() };
+                if let Some(panel) = view.window() {
+                    panel.makeFirstResponder(Some(view));
+                }
+            });
+        }
+    }
     // AFTER the window is up, never before: the C1 budget is measured to the
     // moment the overlay is on screen, and nothing about this stamp is worth a
     // millisecond of it. Formatting one timestamp is all that happens here — no
@@ -231,6 +262,14 @@ pub fn run() {
         .build();
 
     let app = tauri::Builder::default()
+        .on_window_event(|window, event| {
+            if window.label() == "library" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .plugin(log_plugin)
         // Auto-update (ADR-017). The check/download/install commands are driven
         // from the frontend (updaterStore) over the capability allowlist; the
@@ -413,6 +452,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            org::org_catalog,
+            org::open_org_library,
+            org::system_accent,
             commands::list_websites,
             commands::save_website,
             commands::delete_website,

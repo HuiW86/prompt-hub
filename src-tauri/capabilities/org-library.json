@@ -1,0 +1,6 @@
+{
+  "identifier": "org-library",
+  "description": "Receive navigation events in the organization library",
+  "windows": ["library"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}
