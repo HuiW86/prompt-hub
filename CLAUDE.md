@@ -58,7 +58,7 @@ pnpm bench:hotkey-wake                                    # show()+set_focus() R
 - `HANDOFF.md` — 跨会话断点
 
 ### 温区（按需取用）
-- `docs/adr/036-ai-org-system.md`、`037-gates-flows-terminology.md`、`038-keep-infrastructure-rewrite-product.md` — 组织模型、门与术语、重构方式
+- `docs/adr/036-ai-org-system.md`、`037-gates-flows-terminology.md`、`038-keep-infrastructure-rewrite-product.md`、`039-org-repo-on-github.md` — 组织模型、门与术语、重构方式、Notion 到应用的通路
 - `docs/design/09-tech-stack.md`（v1.4）— 基础设施技术栈，继续有效
 - 其余 `docs/adr/*` — 决策追溯；状态为 Superseded 的只作历史
 
@@ -86,7 +86,7 @@ pnpm bench:hotkey-wake                                    # show()+set_focus() R
 应用不提供组织结构与内容正文的编辑入口（[[02-constitution#B1]]），不建任务单、状态、派发或执行日志（[[02-constitution#D2]]）。
 
 ### 4.4 重构期间的代码边界
-- 旧产品层（三层资产、场景、SOP、对齐坐标与漂移账、全景、草稿收件箱、网站、技能与角色目录、编辑、废纸篓、导入导出、MCP 写入）**冻结**：不新增功能，只修阻断级问题，M4 切换时整体删除。
+- 旧产品层（三层资产、场景、SOP、对齐坐标与漂移账、全景、草稿收件箱、网站、技能与角色目录、编辑、废纸篓、导入导出、MCP 写入）**冻结**：不新增功能，只修阻断级问题，M3 切换时整体删除。
 - 新产品层在新目录从零写，不 import 旧产品层代码；基础设施（桌面壳、快捷键、签名、更新、SQLite 底座、守门）按 ADR-038 §5.1 复用。
 - 界面基础件、`tokens.css`、通用 hooks 不预先继承，新界面定稿后逐个判断。
 
@@ -173,7 +173,7 @@ AI 不得擅自起草人主笔文档（spec / constitution），可起草共创 
 2. **不要写自动发送内容给 AI 的逻辑**——违反 [[01-spec]] §5.4，复制只到剪贴板
 3. **不要在应用里加编辑或任务运行功能**——违反 [[02-constitution#B1]] / [[02-constitution#D2]]
 4. **不要自创分类、名词或混用维度**——违反 [[02-constitution#B2]] / [[02-constitution#B3]]；每层结构与名称以 ADR-036、ADR-037 的参考框架为准
-5. **不要把数据上传到任何外部服务**——违反 [[02-constitution#A2]]；生成器读 Notion 在应用之外进行
+5. **不要把数据上传到任何外部服务**——违反 [[02-constitution#A2]]；唯一例外是生成器把 Notion 内容的生成物推到私有仓库 HuiW86/prompt-hub-org（ADR-039）；使用记录等本机状态一律不上传
 6. **不要给设计文档就地补丁**——走方法论 §7 八步（例外：§5.1.1 减法快车道、§5.1.2 记录类反查归档、冻结文档不改只重写）
 7. **任何 dependency major version bump 必须开 ADR**——技术栈锁定见 [[09-tech-stack#§3]]，bump 流程见 [[09-tech-stack#§8]]
 8. **不要在旧产品层上加功能，也不要让新产品层 import 旧产品层**——违反 ADR-038
@@ -186,7 +186,7 @@ AI 不得擅自起草人主笔文档（spec / constitution），可起草共创 
 
 > 只留指针，不留编年史。进度以 issue #63 为准，决策以 ADR 为准，变更明细以 `docs/design/CHANGELOG.md` 为准。
 
-- **重构**：总方案 [[2026-12-02-refactor-master-plan]] v1.0 active；ADR-036、037、038 Accepted；宪法 v2.0 ratified、01-spec v1.0 active（2026-12-02 HuiW86 签字）。当前里程碑见 issue #63。
+- **重构**：总方案 [[2026-12-02-refactor-master-plan]] v1.1 active（2026-12-03 HuiW86 签字，先做工具再填内容）；ADR-036、037、038、039 Accepted；宪法 v2.0 ratified、01-spec v1.0 active（2026-12-02 HuiW86 签字）。当前里程碑见 issue #63。
 - **Notion**：组织结构骨架已建（业务域、生命周期阶段与门、交付物、角色分工 RACI、流程模板），M1 按 ADR-037 调整。
-- **本机安装版**：重构前的旧版（最近一次核实为 0.2.3，之后是否经自动更新升级未核），旧产品结构；M4 切换前保持可用，只修阻断级。重构前的版本与安装记录见 CHANGELOG 与 `docs/website-tab/evidence/local-install-2026-09-24.md`。
+- **本机安装版**：重构前的旧版（最近一次核实为 0.2.3，之后是否经自动更新升级未核），旧产品结构；M3 切换前保持可用，只修阻断级。重构前的版本与安装记录见 CHANGELOG 与 `docs/website-tab/evidence/local-install-2026-09-24.md`。
 - **下一动作**：见 [[HANDOFF#Next-Actions]]

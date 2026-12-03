@@ -27,8 +27,8 @@
 
 ### 基础设施旧账（重构后仍有效，编号沿用旧账）
 
-20. **Developer ID 证书 2027-02-01 到期**，M4 发版前必须续期，加日历提醒
-10. `.github/workflows/ci.yml` 的 bench-c1 仍是 `continue-on-error: true`——C1 在 CI 上不设防；M4 新界面上线前改为阻断
+20. **Developer ID 证书 2027-02-01 到期**，M3 发版前必须续期，加日历提醒
+10. `.github/workflows/ci.yml` 的 bench-c1 仍是 `continue-on-error: true`——C1 在 CI 上不设防；M3 新界面上线前改为阻断
 56. swizzle 降级加 CI 闸门：`bench/hotkey-wake.bench.mjs` 只转发 stderr，不判 `isa-swizzle skipped`
 57. 升 tao 须复核 `src-tauri/src/macos.rs` 的 ivar 镜像
 5. 发布收尾：`latest.json` 最低版本字段；`release-signing` 环境 secret 作用域
@@ -43,7 +43,7 @@
 
 - **重构边界**：旧产品层冻结，不新增功能、只修阻断级；新产品层不 import 旧产品层（CLAUDE.md §4.4）
 - **更新链**：应用标识 `dev.prompt-hub` 与更新公钥不得变更，否则本机已装版本的自动更新会断（ADR-038 §5.1）
-- **数据**：迁移前的真实库 `user_version` 不能交给更低 schema 的二进制；M4 迁移须在真实库快照上验证使用记录条数
+- **数据**：迁移前的真实库 `user_version` 不能交给更低 schema 的二进制；M3 迁移须在真实库快照上验证使用记录条数
 
 **工具与环境**
 

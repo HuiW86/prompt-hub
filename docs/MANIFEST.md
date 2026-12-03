@@ -24,10 +24,12 @@ related:
 | `CLAUDE.md` | 有效 | AI 进场基线，已按重构改写 |
 | `docs/design/02-constitution.md` | v2.0 ratified | 10 条铁律 |
 | `docs/design/01-spec.md` | v1.0 active | 定位、设计原则、组织模型 |
-| `docs/plans/2026-12-02-refactor-master-plan.md` | v1.0 active | 重构唯一入口，里程碑 M0–M5 |
+| `docs/plans/2026-12-02-refactor-master-plan.md` | v1.1 active | 重构唯一入口，里程碑 M0–M5（先做工具再填内容） |
+| `docs/plans/2026-12-02-requirements-inputs.md` | active | M2 需求输入：数据通路参考案例、第一版范围、D1–D3 结论 |
 | `docs/adr/036-ai-org-system.md` | Accepted | 组织模型与各层参考框架 |
 | `docs/adr/037-gates-flows-terminology.md` | Accepted | 门、流程模板、验收依据、术语 |
 | `docs/adr/038-keep-infrastructure-rewrite-product.md` | Accepted | 重构方式与保留 / 重写 / 删除清单 |
+| `docs/adr/039-org-repo-on-github.md` | Accepted | Notion → 私有 GitHub 仓库 → Claude Code 与应用 |
 | `docs/design/09-tech-stack.md` | v1.4 ratified | 基础设施技术栈，继续有效 |
 | ADR 001–004、006–010、014、017、027 | Accepted | 基础设施决策，继续有效 |
 | 其余 ADR 005–035 | Superseded | 被 ADR-036 / 038 取代，只作历史 |
