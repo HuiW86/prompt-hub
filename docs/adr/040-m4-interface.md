@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Proposed
+status: Accepted
 author: ai
 created: 2026-12-03
 description: 通过 macOS 原生验证选择提示词弹窗与组织矩阵的交互、材质及视觉。
@@ -10,17 +10,17 @@ related:
   - 2026-12-02-refactor-master-plan
 ---
 
-# ADR-040　M4 界面技术选型
+# ADR-040　新应用界面技术选型
 
 ## 1. 决策与范围
 
 建议弹窗搜索采用 React Aria Components 的 Autocomplete + ListBox，组织图采用 Table。Tauri 通过现有的 window-vibrancy 提供 HUD 和侧栏材质。字体、正文颜色与强调色跟随 macOS，由项目 token 统一使用。
 
-决策者为 HuiW86。范围为 [#70](https://github.com/HuiW86/prompt-hub/issues/70) 所指的应用重写界面，页面行为依据 [#68](https://github.com/HuiW86/prompt-hub/pull/68)，后续实现归入 [#63](https://github.com/HuiW86/prompt-hub/issues/63)。
+决策者为 HuiW86。范围为 [#70](https://github.com/HuiW86/prompt-hub/issues/70) 所指的应用重写界面，页面行为依据 [#68](https://github.com/HuiW86/prompt-hub/pull/68)，后续实现归入 [#63](https://github.com/HuiW86/prompt-hub/issues/63)，即总方案 v1.1 的 M3 第③步「新产品层在新目录实现」（本 ADR 文件名与 #70 起草时沿用了 v1.0 的「M4」编号，以 v1.1 为准）。
 
 ## 2. 状态
 
-**Proposed，待 HuiW86 签字。** 验证代码保存在[独立分支的固定提交](https://github.com/HuiW86/prompt-hub/tree/9669631f60d32597c5429acc0464b467939c4ca5)，本次送审内容为决策和证据。
+`Accepted`（2026-12-03，HuiW86 签字）。验证代码保存在[独立分支的固定提交](https://github.com/HuiW86/prompt-hub/tree/9669631f60d32597c5429acc0464b467939c4ca5)，不合并；正式实现在新产品层目录进行，并须满足 §7 的实施条件。
 
 ## 3. 要解决的问题
 
@@ -69,3 +69,13 @@ related:
 | 资料库侧栏与矩阵 | ![浅色资料库](assets/040/library-light.png) | ![深色资料库](assets/040/library-dark.png) |
 
 **反悔成本。** 弹窗的选择可独立更换，替换后需重跑真实输入法、活动候选、剪贴板和唤起测试。矩阵的替换需要重做逐格导航和返回焦点。材质和字体的选择可以通过窗口配置与 token 单独调整。签字后在新产品层实施，验证分支单独保留。
+
+## 7. 实施条件（签字时附加，M3 第③步验收）
+
+本次验证覆盖了 Rust 端唤起、单列搜索结果和三角色示例矩阵。正式实现时还须满足以下三项，任何一项不过，按 §6 的反悔成本回到候选重新评估：
+
+1. **唤起到首帧。** 测量从按下全局快捷键到弹窗首帧画面出现的总耗时，P95 ≤ 200 ms（宪法 C1）。本次 12.435 ms 只覆盖 Rust 端窗口显示与聚焦。
+2. **第二种输入法。** 用 macOS 自带拼音重跑组字保护、↵ 复制和 Esc 逐层返回；本次只测了微信输入法。
+3. **全景的承载组件。** 若弹窗空输入时显示多列分组的全景（待试用决定，见 [#68](https://github.com/HuiW86/prompt-hub/pull/68)），须确认 ListBox 的网格布局支持二维方向键移动且保持输入框焦点；不支持时全景部分改用 GridList 或 Table，搜索结果仍用 ListBox。
+
+另：截图中搜索框与选中行同时显示蓝色焦点框、直角焦点框套在圆角输入框外、HUD 材质在单色背景下不明显，属于页面规格的视觉问题，在实现时按 Mac 原生列表的做法（选中用填充、不叠焦点框）处理，不影响本选型。

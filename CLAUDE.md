@@ -58,8 +58,8 @@ pnpm bench:hotkey-wake                                    # show()+set_focus() R
 - `HANDOFF.md` — 跨会话断点
 
 ### 温区（按需取用）
-- `docs/adr/036-ai-org-system.md`、`037-gates-flows-terminology.md`、`038-keep-infrastructure-rewrite-product.md`、`039-org-repo-on-github.md` — 组织模型、门与术语、重构方式、Notion 到应用的通路
-- `docs/design/09-tech-stack.md`（v1.4）— 基础设施技术栈，继续有效
+- `docs/adr/036-ai-org-system.md`、`037-gates-flows-terminology.md`、`038-keep-infrastructure-rewrite-product.md`、`039-org-repo-on-github.md`、`040-m4-interface.md` — 组织模型、门与术语、重构方式、Notion 到应用的通路、新应用界面技术选型
+- `docs/design/09-tech-stack.md`（v1.5）— 基础设施技术栈，继续有效
 - 其余 `docs/adr/*` — 决策追溯；状态为 Superseded 的只作历史
 
 ### 冷区（仅显式查询时取）
@@ -186,7 +186,7 @@ AI 不得擅自起草人主笔文档（spec / constitution），可起草共创 
 
 > 只留指针，不留编年史。进度以 issue #63 为准，决策以 ADR 为准，变更明细以 `docs/design/CHANGELOG.md` 为准。
 
-- **重构**：总方案 [[2026-12-02-refactor-master-plan]] v1.1 active（2026-12-03 HuiW86 签字，先做工具再填内容）；ADR-036、037、038、039 Accepted；宪法 v2.0 ratified、01-spec v1.0 active（2026-12-02 HuiW86 签字）。当前里程碑见 issue #63。
+- **重构**：总方案 [[2026-12-02-refactor-master-plan]] v1.1 active（2026-12-03 HuiW86 签字，先做工具再填内容）；ADR-036、037、038、039、040 Accepted；宪法 v2.0 ratified、01-spec v1.0 active（2026-12-02 HuiW86 签字）。当前里程碑见 issue #63。
 - **Notion**：组织结构骨架已建（业务域、生命周期阶段与门、交付物、角色分工 RACI、流程模板），M1 按 ADR-037 调整。
 - **本机安装版**：重构前的旧版（最近一次核实为 0.2.3，之后是否经自动更新升级未核），旧产品结构；M3 切换前保持可用，只修阻断级。重构前的版本与安装记录见 CHANGELOG 与 `docs/website-tab/evidence/local-install-2026-09-24.md`。
 - **下一动作**：见 [[HANDOFF#Next-Actions]]
