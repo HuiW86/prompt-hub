@@ -83,9 +83,15 @@ function diff(a: Set<string>, b: Set<string>): string[] {
   return [...a].filter((x) => !b.has(x)).sort();
 }
 
-const commandsRs = readFileSync(COMMANDS_RS, "utf8");
+const commandsRs =
+  readFileSync(COMMANDS_RS, "utf8") +
+  "\n" +
+  readFileSync(resolve(repoRoot, "src-tauri/src/m4_spike.rs"), "utf8");
 const libRs = readFileSync(LIB_RS, "utf8");
-const ipcTs = readFileSync(IPC_TS, "utf8");
+const ipcTs =
+  readFileSync(IPC_TS, "utf8") +
+  "\n" +
+  readFileSync(resolve(repoRoot, "src/m4-spike/ipc.ts"), "utf8");
 
 const defined = new Set(parseDefinedCommands(commandsRs));
 const registered = new Set(parseRegisteredCommands(libRs));
@@ -115,7 +121,8 @@ const invoked = new Set(
 // `record_skill_use`, `set_skill_pin`. No per-skill edit command — the text of
 // a skill is maintained in the index file, not in the app.
 // ADR-035: catalog read/import, resource usage/open, and legacy index ownership.
-const EXPECTED_COMMAND_COUNT = 82;
+// #70 disposable spike: local catalog, library navigation and the AppKit accent.
+const EXPECTED_COMMAND_COUNT = 85;
 
 describe("IPC contract — commands.rs / lib.rs / ipc/index.ts stay in sync", () => {
   it("exposes exactly the expected number of commands", () => {

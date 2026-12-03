@@ -1,0 +1,6 @@
+{
+  "identifier": "m4-library",
+  "description": "Publish keyboard observations from the spike library window",
+  "windows": ["library"],
+  "permissions": ["core:event:allow-emit"]
+}

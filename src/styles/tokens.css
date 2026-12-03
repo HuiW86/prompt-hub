@@ -682,3 +682,14 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* #70 spike: the transparent region exposes the AppKit window material. */
+:root {
+  --m4-font: system-ui, sans-serif;
+  --m4-ink: CanvasText;
+  --m4-paper: Canvas;
+  --m4-focus: -webkit-focus-ring-color;
+  --m4-scrim: color-mix(in srgb, Canvas 45%, transparent);
+  --m4-wash: color-mix(in srgb, CanvasText 9%, transparent);
+  --m4-line: color-mix(in srgb, CanvasText 24%, transparent);
+}

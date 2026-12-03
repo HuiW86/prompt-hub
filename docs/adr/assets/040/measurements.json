@@ -1,0 +1,230 @@
+{
+  "base_commit": "e121a8c817f410c9d02f586e369b986d26f94857",
+  "platform": "macOS 27.0 (26A428), arm64",
+  "rac": "1.23.0",
+  "tauri": "2.11.2",
+  "window-vibrancy": "0.6.0",
+  "input": "76 real entries from a local Notion prompt export; sample text only in screenshots",
+  "wake_ms": {
+    "command": "pnpm bench:hotkey-wake",
+    "scope": "Rust window geometry/show/focus/wake emit; 5 warmups, 50 samples, temporary app data per launch",
+    "baseline": {
+      "n": 50.0,
+      "p50": 2.364,
+      "p95": 14.391,
+      "p99": 16.036,
+      "mean": 5.125
+    },
+    "candidate": {
+      "n": 50.0,
+      "p50": 2.897,
+      "p95": 12.435,
+      "p99": 13.715,
+      "mean": 3.722
+    }
+  },
+  "size_bytes": {
+    "command": "pnpm tauri build --bundles app --no-sign --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}'",
+    "baseline": {
+      "app_bytes": 18852047,
+      "executable_bytes": 18728496,
+      "dist_bytes": 771695
+    },
+    "candidate": {
+      "app_bytes": 18932927,
+      "executable_bytes": 18809376,
+      "dist_bytes": 1017528
+    }
+  },
+  "native_release": {
+    "input_method": "com.tencent.inputmethod.wetype.pinyin",
+    "input_sequence": [
+      "n i ↑ ↓ ↵",
+      "n i Esc",
+      "⌘K Esc",
+      "Esc ↓ ↓ ↵"
+    ],
+    "hud_events": [
+      {
+        "detail": 76,
+        "kind": "catalog"
+      },
+      {
+        "kind": "composition-start"
+      },
+      {
+        "detail": 1,
+        "kind": "query-length"
+      },
+      {
+        "detail": 229,
+        "kind": "composition-key"
+      },
+      {
+        "detail": 2,
+        "kind": "query-length"
+      },
+      {
+        "detail": 229,
+        "kind": "composition-key"
+      },
+      {
+        "detail": 229,
+        "kind": "composition-key"
+      },
+      {
+        "detail": 229,
+        "kind": "composition-key"
+      },
+      {
+        "detail": 0,
+        "kind": "query-length"
+      },
+      {
+        "detail": 1,
+        "kind": "query-length"
+      },
+      {
+        "kind": "composition-end"
+      },
+      {
+        "detail": 229,
+        "kind": "composition-key"
+      },
+      {
+        "kind": "composition-start"
+      },
+      {
+        "detail": 2,
+        "kind": "query-length"
+      },
+      {
+        "detail": 229,
+        "kind": "composition-key"
+      },
+      {
+        "detail": 3,
+        "kind": "query-length"
+      },
+      {
+        "detail": 229,
+        "kind": "composition-key"
+      },
+      {
+        "detail": 1,
+        "kind": "query-length"
+      },
+      {
+        "kind": "composition-end"
+      },
+      {
+        "detail": 229,
+        "kind": "composition-key"
+      },
+      {
+        "kind": "actions-open"
+      },
+      {
+        "kind": "actions-close"
+      },
+      {
+        "kind": "clear"
+      },
+      {
+        "detail": 1,
+        "kind": "copy-attempt"
+      },
+      {
+        "detail": 1,
+        "kind": "copied"
+      }
+    ],
+    "matrix_sequence": [
+      "⌘K ↵",
+      "Tab → → ↓ ← ↑",
+      "↵ Esc"
+    ],
+    "library_events": [
+      {
+        "detail": 3,
+        "kind": "catalog"
+      },
+      {
+        "kind": "actions-open"
+      },
+      {
+        "detail": [
+          1,
+          0
+        ],
+        "kind": "matrix-focus"
+      },
+      {
+        "detail": [
+          1,
+          1
+        ],
+        "kind": "matrix-focus"
+      },
+      {
+        "detail": [
+          2,
+          1
+        ],
+        "kind": "matrix-focus"
+      },
+      {
+        "detail": [
+          2,
+          0
+        ],
+        "kind": "matrix-focus"
+      },
+      {
+        "detail": [
+          1,
+          0
+        ],
+        "kind": "matrix-focus"
+      },
+      {
+        "detail": 0,
+        "kind": "open-role"
+      },
+      {
+        "detail": [
+          1,
+          0
+        ],
+        "kind": "matrix-focus"
+      }
+    ],
+    "system_clipboard_exact_match": true,
+    "hidden_after_copy": true
+  },
+  "sampled_screenshot_contrast": {
+    "method": "sRGB foreground to normal / focused row background, HUD only",
+    "light": [
+      16.79,
+      13.76
+    ],
+    "dark": [
+      7.56,
+      6.0
+    ]
+  },
+  "original_gridlist_probe": {
+    "source": "native WKWebView, 76 items, input focused; two ArrowDown events followed by Return",
+    "active_descendant_after_arrows": [
+      false,
+      false
+    ],
+    "copy_observed": false
+  },
+  "regression": {
+    "vitest_pass": 701,
+    "vitest_files": 54,
+    "lint": "pass",
+    "webcheck": "pass"
+  }
+}

@@ -15,15 +15,38 @@
       {
         "label": "main",
         "title": "prompt-hub",
-        "width": 800,
-        "height": 600,
+        "width": 640,
+        "height": 400,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
         "visible": false,
         "fullscreen": false,
         "skipTaskbar": true,
-        "focus": false
+        "focus": false,
+        "url": "spike.html",
+        "windowEffects": {
+          "effects": [
+            "hudWindow"
+          ],
+          "state": "active"
+        }
+      },
+      {
+        "label": "library",
+        "title": "Prompt Hub · 资料库",
+        "url": "spike.html?library",
+        "width": 860,
+        "height": 500,
+        "transparent": true,
+        "visible": false,
+        "center": true,
+        "windowEffects": {
+          "effects": [
+            "sidebar"
+          ],
+          "state": "active"
+        }
       }
     ],
     "security": {

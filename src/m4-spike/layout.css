@@ -1,0 +1,90 @@
+html,
+body {
+  margin: 0;
+  background: transparent;
+  color-scheme: light dark;
+  color: var(--m4-ink);
+  font-family: var(--m4-font);
+}
+main {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+main:not(.library),
+.library aside {
+  background: var(--m4-scrim);
+}
+header,
+footer,
+aside,
+article,
+[role="row"] > div {
+  padding: var(--s-3) var(--s-4);
+}
+header {
+  border-bottom: var(--hairline) solid var(--m4-line);
+}
+h1 {
+  font-size: var(--t-16);
+  margin: 0 0 var(--s-3);
+}
+input,
+button {
+  font: inherit;
+}
+input {
+  width: 100%;
+  padding: var(--s-2);
+}
+footer {
+  margin-top: auto;
+  border-top: var(--hairline) solid var(--m4-line);
+  font-size: var(--t-12);
+}
+.results {
+  overflow: auto;
+  flex: 1;
+}
+.results [role="row"],
+.results [role="option"] {
+  padding: var(--s-2) var(--s-3);
+  margin: var(--s-1) var(--s-2);
+  border-radius: var(--r-2);
+}
+[data-focused],
+:focus-visible {
+  outline: var(--border-thick) solid var(--m4-focus);
+  outline-offset: calc(-1 * var(--border-thick));
+}
+.results [data-focused] {
+  background: var(--m4-wash);
+}
+.library {
+  display: grid;
+  grid-template-columns: var(--w-settings-nav) 1fr;
+  height: 100vh;
+}
+.library aside {
+  border-right: var(--hairline) solid var(--m4-line);
+}
+article {
+  background: var(--m4-paper);
+}
+th,
+td {
+  padding: var(--s-3);
+  text-align: left;
+}
+table {
+  border-spacing: 0;
+}
+td,
+th {
+  border-bottom: var(--hairline) solid var(--m4-line);
+}
+@media (prefers-reduced-transparency: reduce) {
+  html {
+    background: var(--m4-paper);
+  }
+}

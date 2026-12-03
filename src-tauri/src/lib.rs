@@ -11,17 +11,13 @@ use tauri_plugin_log::{Target, TargetKind};
 mod bench;
 mod commands;
 mod error;
+mod m4_spike;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
 
 use commands::AppState;
 
-// Cover the monitor under the cursor with the overlay. Runs on every wake (not
-// just at setup) so resolution changes, display hot-plug, and the cursor's
-// current screen in multi-monitor setups are all honored — otherwise the window
-// stays frozen at the startup-time primary-monitor geometry. Full-screen-cover
-// style A: spans the entire monitor including the macOS menu bar (monitor.size(),
-// not work area).
+// Center the prototype HUD on the display under the pointer.
 #[cfg(desktop)]
 fn fit_to_active_monitor(window: &tauri::WebviewWindow) {
     let monitor = window
@@ -33,8 +29,14 @@ fn fit_to_active_monitor(window: &tauri::WebviewWindow) {
     if let Some(monitor) = monitor {
         let size = monitor.size();
         let pos = monitor.position();
-        let _ = window.set_size(PhysicalSize::new(size.width, size.height));
-        let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
+        let scale = monitor.scale_factor();
+        let width = size.width.min((640.0 * scale) as u32);
+        let height = size.height.min((400.0 * scale) as u32);
+        let _ = window.set_size(PhysicalSize::new(width, height));
+        let _ = window.set_position(PhysicalPosition::new(
+            pos.x + ((size.width - width) / 2) as i32,
+            pos.y + ((size.height - height) / 2) as i32,
+        ));
     }
 }
 
@@ -407,12 +409,16 @@ pub fn run() {
             // check is synchronous because a machine that is only ever awake for
             // minutes at a time would otherwise never reach the first poll; from
             // then on the thread carries the schedule.
+            m4_spike::preview(app.handle())?;
             run_daily_backup_if_due(app.handle());
             spawn_daily_backup_thread(app.handle().clone());
 
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            m4_spike::system_accent,
+            m4_spike::catalog,
+            m4_spike::show_library,
             commands::list_websites,
             commands::save_website,
             commands::delete_website,
