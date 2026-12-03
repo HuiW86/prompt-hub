@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Proposed
+status: Accepted
 author: ai
 created: 2026-12-02
 description: Prompt Hub 重构为 AI 组织体系的能力地图与取用台：业务域 × 生命周期 × 角色（RACI）× 交付物 × 环节（PDCA）+ 组织公共；每层采用公认框架（APQC PCF、ISO/IEC/IEEE 12207·15288·15289、Stage-Gate、Team Topologies、SFIA 9、RACI、PDCA）；Notion 为唯一编辑源，生成 Claude 插件交给 agent、生成目录给应用；退役三层资产模型（宪法 B1）与协议 / 任务类型分离（B2）
@@ -20,12 +20,12 @@ related:
 
 - **标题**：以公认组织框架为骨架，把 Prompt Hub 重构为 AI 组织的能力地图与取用台
 - **日期**：2026-12-02
-- **决策者**：HuiW86（2026-12-02 会话中逐项确认方向：角色为第一维度、8 个生命周期阶段、4 个环节、业务域、交付物、RACI、插件交付、R1–R4 选型；本 ADR 待签字）
+- **决策者**：HuiW86（2026-12-02 会话中逐项确认方向，并于同日签字通过；子决策 14–17 门、流程模板、调度边界、两层展示一并通过）
 - **影响范围**：宪法 B1、B2（退役）；ADR-031、032、033、034、035 的界面与数据契约（由本 ADR 统一替代）；Notion 数据结构；应用数据层与界面（重写）；`prompt-hub-mcp`
 
 ## 2. Status
 
-`Proposed`
+`Accepted`（2026-12-02，HuiW86 签字）。宪法 v2.0 与 01-spec 由 HuiW86 授权 Claude 起草，另开 PR 签字。
 
 ## 3. Context
 
