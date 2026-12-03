@@ -1,10 +1,10 @@
 ---
 type: standard
 project: prompt-hub
-version: v0.1
+version: v1.0
 created: 2026-12-02
 last_modified: 2026-12-02
-status: draft  # 初稿，待 HuiW86 审；签字后迁入 Notion 组织过程资产（标准），并做成技能
+status: active  # 2026-12-02 HuiW86 签字；已迁入 Notion，此后以 Notion 为准
 author: ai
 description: 体系设计方法——设计任何新体系、新结构或新流程时的六个步骤与检查项；每步注明出处，缺口如实列出
 related:
@@ -14,7 +14,7 @@ related:
   - 2026-12-02-refactor-master-plan
 ---
 
-# 体系设计方法（初稿 v0.1）
+# 体系设计方法（v1.0）
 
 > 来源：2026-12-02 重构 Prompt Hub 的过程复盘。适用于设计任何新体系、新结构或新流程，例如扩展新业务域、新建一类库、重排一套流程。
 > 宪法 B2 规定结构与术语不自创，本文写的是怎么做到。
@@ -52,4 +52,6 @@ related:
 
 ## 迁移
 
-签字后迁入 Notion 组织过程资产（类别「标准」），并按 Agent Skills 格式做成技能，供 agent 在设计新体系时自行调用。迁入后本文件保留为历史版本。
+2026-12-02 HuiW86 签字后已迁入 Notion：提示词库「体系设计方法」（组织过程资产 · 标准），技能库「system-design-method」（状态待验证，来源提示词关联本标准与出处审计、找成熟领域与公认框架、事前验尸）。此后以 Notion 为准，本文件保留为历史版本。
+
+G3 中 12207 新版的处理：先不升级。ADR-036 只用到 12207 的技术过程名称，等需要细读过程定义时再评估 2026 版。

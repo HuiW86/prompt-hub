@@ -16,13 +16,13 @@
 
 ## In Progress
 
-- M1 收尾：体系设计方法初稿 `docs/standards/system-design-method.md` 待 HuiW86 审
+- 无
 
 ## Next Actions
 
 ### 重构（以 issue #63 为准）
 
-1. HuiW86 审：体系设计方法初稿；Notion 中 5 条待过滤提示词与 2 条新流程模板；列出「标准变更」的预先授权清单
+1. HuiW86 确认「标准变更」候选授权清单（Notion 流程模板「标准变更」的适用任务）
 2. M2 做深产品经理、架构师、工程师，按 Stage-Gate 中等版走一次真实交接
 
 ### 基础设施旧账（重构后仍有效，编号沿用旧账）
