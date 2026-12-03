@@ -3,8 +3,8 @@ type: plan
 project: prompt-hub
 version: v1.1
 created: 2026-12-02
-last_modified: 2026-12-02
-status: proposed  # v1.1 待 HuiW86 签字（v1.0 于 2026-12-02 签字）
+last_modified: 2026-12-03
+status: active  # v1.1 于 2026-12-03 HuiW86 签字（v1.0 于 2026-12-02 签字）
 author: ai  # 🤝 共创；HuiW86 签字
 description: Prompt Hub 重构总方案——定位、组织模型、内容体系、交付形态、应用架构、文档体系、里程碑 M0–M5、风险与出处审计；重构的唯一入口，替代 ADR-036 §7 的实施顺序
 related:

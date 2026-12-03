@@ -4,7 +4,7 @@ project: prompt-hub
 version: v0.1
 created: 2026-12-02
 last_modified: 2026-12-02
-status: draft  # M2 输入；§4 三项已有结论，随 PR #67 签字生效
+status: active  # M2 输入；§4 结论随 PR #67 于 2026-12-03 HuiW86 签字生效
 author: ai
 description: M2 需求规格的输入——Notion 到应用的数据通路参考案例、按「产品界面与交互设计」技能整理的信息架构初稿、需要拍板的事项
 related:

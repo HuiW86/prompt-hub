@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Proposed
+status: Accepted
 author: ai
 created: 2026-12-02
 description: 组织内容的生成物托管在私有 GitHub 仓库 HuiW86/prompt-hub-org：生成器在 GitHub Actions 定时读 Notion、校验后提交；该仓库同时是 Claude 插件市场与应用目录；本机定时拉取，应用只读本地副本、不联网
@@ -24,7 +24,7 @@ related:
 
 ## 2. Status
 
-`Proposed`
+`Accepted`（2026-12-03，HuiW86 签字）
 
 ## 3. Context
 
