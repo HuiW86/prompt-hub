@@ -46,7 +46,7 @@ export function ResourceCenter() {
     <HubWorkspace title="资源中心" query={query} setQuery={setQuery}>
       <div className={s.layout}>
         <nav aria-label="资源类型" className={s.rail}>
-          <h2>资源类型</h2>
+          <h2>{trimmed ? "资源类型 · 搜索结果" : "资源类型"}</h2>
           {[["", "全部资源"], ...kinds].map(([k, label]) => (
             <button
               key={k}
@@ -70,8 +70,8 @@ export function ResourceCenter() {
               {activeLabel}{" "}
               <small>
                 {filtered && resources.length
-                  ? `${found.length} / ${resources.length}`
-                  : found.length}
+                  ? `${found.length} / 目录共 ${resources.length} 条`
+                  : `共 ${found.length} 条`}
               </small>
             </h2>
             {filtered && found.length > 0 && clearButton}
@@ -91,34 +91,34 @@ export function ResourceCenter() {
             <EmptyState
               framed
               icon={<FolderOpen size={20} />}
-              title="当前目录里还没有资源"
+              title="这份目录里没有资源"
             >
-              点右上角「更新目录…」，导入含有资源的目录文件。
+              点右上角「更新目录…」，导入包含资源的目录 JSON。
             </EmptyState>
           ) : !found.length && active && queryMatches.length ? (
             <EmptyState
               framed
               icon={<SearchX size={20} />}
-              title={`「${activeLabel}」下没有匹配的资源`}
+              title={`「${activeLabel}」里没有，其他类型有 ${queryMatches.length} 条`}
               action={
                 <div className={s.actions}>
                   <Button intent="primary" onClick={() => setKind("")}>
-                    查看全部匹配（{queryMatches.length}）
+                    在全部资源中查看（{queryMatches.length}）
                   </Button>
                   {clearButton}
                 </div>
               }
             >
-              其他类型里有 {queryMatches.length} 条匹配。
+              点下方按钮保留搜索词查看，或直接切换左侧类型。
             </EmptyState>
           ) : !found.length ? (
             <EmptyState
               framed
               icon={<SearchX size={20} />}
-              title="没有找到匹配的资源"
+              title="没有找到相关资源"
               action={clearButton}
             >
-              换个关键词试试，或清空筛选查看全部资源。
+              全部类型里都没有结果，可换个关键词，或清空筛选查看全部。
             </EmptyState>
           ) : null}
         </main>

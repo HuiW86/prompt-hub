@@ -64,7 +64,7 @@ export function HubWorkspace({
       const path = await open({
         multiple: false,
         directory: false,
-        filters: [{ name: "角色与资源索引", extensions: ["json"] }],
+        filters: [{ name: "角色与资源目录", extensions: ["json"] }],
       });
       if (typeof path !== "string") return;
       await importIndex(path);
@@ -114,6 +114,7 @@ export function HubWorkspace({
                 <IconButton
                   plain
                   aria-label="清空搜索"
+                  title="清空搜索（Esc）"
                   onClick={() => {
                     setQuery("");
                     search.current?.focus();
