@@ -154,3 +154,19 @@
 .message {
   padding: var(--s-4);
 }
+.search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.rail button.railCount {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+.detailHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-bottom: var(--s-2);
+}

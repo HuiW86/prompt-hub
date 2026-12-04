@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FileUp, Search } from "lucide-react";
+import { FileUp, Search, X } from "lucide-react";
 import { useRoleHubStore } from "../../stores/roleHubStore";
 import { useToastStore } from "../../stores/toastStore";
 import { useAppStore } from "../../stores/appStore";
@@ -11,7 +11,7 @@ import {
   primaryModifierLabel,
 } from "../../utils/platform";
 import { toUserMessage } from "../../utils/errorMessage";
-import { Button } from "../primitives";
+import { Button, IconButton } from "../primitives";
 import s from "./roleHub.module.css";
 
 export function HubWorkspace({
@@ -110,6 +110,18 @@ export function HubWorkspace({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
+              {query && (
+                <IconButton
+                  plain
+                  aria-label="清空搜索"
+                  onClick={() => {
+                    setQuery("");
+                    search.current?.focus();
+                  }}
+                >
+                  <X size={14} aria-hidden />
+                </IconButton>
+              )}
               <kbd>{primaryModifierLabel()}K</kbd>
             </label>
           )}
