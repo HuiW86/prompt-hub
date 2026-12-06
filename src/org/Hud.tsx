@@ -8,7 +8,7 @@ import {
 } from "react-aria-components";
 import { listen } from "@tauri-apps/api/event";
 import { Search, LibraryBig, CornerDownLeft, Command } from "lucide-react";
-import { type Entry, labels, matches } from "./catalog";
+import { type Entry, labels, searchCatalog } from "./catalog";
 import { openLibrary, hideHud } from "./ipc";
 import { useCatalog } from "./useCatalog";
 const historyKey = "org-recent-copies";
@@ -39,7 +39,7 @@ export function Hud() {
           (recent.includes(b.id) ? recent.length - recent.indexOf(b.id) : 0) -
           (recent.includes(a.id) ? recent.length - recent.indexOf(a.id) : 0),
       )
-    : entries.filter((row) => matches(row, query));
+    : searchCatalog(entries, query);
   const selected = rows.find((row) => row.id === active) ?? rows[0];
   useEffect(() => {
     const subscription = listen("wake", () => {
@@ -221,7 +221,7 @@ export function Hud() {
           <button
             ref={actionButton}
             onClick={() =>
-              void openLibrary(selected?.roleId || selected?.id || null)
+              void openLibrary(selected?.roleIds[0] || selected?.id || null)
             }
           >
             在资料库中查看

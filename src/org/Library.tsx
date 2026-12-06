@@ -16,7 +16,13 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
-import { labels, phases, matches, type Entry, type Kind } from "./catalog";
+import {
+  labels,
+  phases,
+  searchCatalog,
+  type Entry,
+  type Kind,
+} from "./catalog";
 import { useCatalog } from "./useCatalog";
 const marks: Record<string, string> = {
   R: "主责",
@@ -169,10 +175,10 @@ export function Library() {
     }
   }
   const searching = !!query.trim(),
-    rows = entries.filter((e) =>
-      searching ? matches(e, query) : e.kind === view,
-    );
-  const linked = entries.filter((e) => e.roleId === id);
+    rows = searching
+      ? searchCatalog(entries, query)
+      : entries.filter((e) => e.kind === view);
+  const linked = entries.filter((e) => e.roleIds.includes(id));
   return (
     <main
       className="library"
@@ -305,6 +311,17 @@ export function Library() {
                       <p key={r.id}>
                         {r.title} {r.body}
                       </p>
+                    ))}
+                  {linked
+                    .filter((r) => r.kind === "prompts" && r.phase === "标准")
+                    .map((r) => (
+                      <button
+                        className="entry"
+                        key={r.id}
+                        onClick={() => open(r.id)}
+                      >
+                        {r.title}
+                      </button>
                     ))}
                   <h2>工作环节</h2>
                   <select

@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "libraries": {
+    "roles": {
+      "id": "15df7134-14fb-401a-9774-7e1be5fdb727",
+      "properties": {
+        "名称": { "id": "title", "type": "title", "title": {} },
+        "系统提示词": { "id": "SysP", "type": "rich_text", "rich_text": {} }
+      },
+      "pages": [
+        {
+          "object": "page",
+          "id": "db3bfcd1-9a03-44c6-b1da-2651d39ad5c2",
+          "url": "https://www.notion.so/db3bfcd19a0344c6b1da2651d39ad5c2",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": { "type": "title", "title": [{ "plain_text": "架构师" }] },
+            "系统提示词": {
+              "type": "rich_text",
+              "rich_text": [{ "plain_text": "比较设计约束与权衡。" }]
+            }
+          }
+        },
+        {
+          "object": "page",
+          "id": "733a421f-32ae-43a8-a34c-52a4faf9e9b2",
+          "url": "https://www.notion.so/733a421f32ae43a8a34c52a4faf9e9b2",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [{ "plain_text": "产品经理" }]
+            },
+            "系统提示词": { "type": "rich_text", "rich_text": [] }
+          }
+        }
+      ]
+    },
+    "prompts": {
+      "id": "fa9a5525-2b02-44df-8561-c23c89e0a24c",
+      "properties": {
+        "名称": { "id": "title", "type": "title", "title": {} },
+        "正文": { "id": "Body", "type": "rich_text", "rich_text": {} },
+        "什么时候用": { "id": "When", "type": "rich_text", "rich_text": {} },
+        "环节": {
+          "id": "PDCA",
+          "type": "select",
+          "select": { "options": [{ "id": "plan", "name": "规划" }] }
+        },
+        "角色": {
+          "id": "Role",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "15df7134-14fb-401a-9774-7e1be5fdb727",
+            "type": "single_property",
+            "single_property": {}
+          }
+        }
+      },
+      "pages": [
+        {
+          "object": "page",
+          "id": "c18dde08-46e1-4947-9d8a-e42ac3512774",
+          "url": "https://www.notion.so/c18dde0846e149479d8ae42ac3512774",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [{ "plain_text": "交接方案" }]
+            },
+            "正文": {
+              "type": "rich_text",
+              "rich_text": [
+                { "plain_text": "  根据【需求规格】输出：\n" },
+                { "plain_text": "1. 约束\n2. 验收依据\n" }
+              ]
+            },
+            "什么时候用": {
+              "type": "rich_text",
+              "rich_text": [
+                { "plain_text": "给需求规格，产出可执行的方案交接清单。" }
+              ]
+            },
+            "环节": {
+              "type": "select",
+              "select": { "id": "plan", "name": "规划" }
+            },
+            "角色": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                { "id": "db3bfcd1-9a03-44c6-b1da-2651d39ad5c2" },
+                { "id": "733a421f-32ae-43a8-a34c-52a4faf9e9b2" }
+              ]
+            }
+          }
+        },
+        {
+          "object": "page",
+          "id": "31856ffe-a159-41ac-8acc-9b885bd7af1a",
+          "url": "https://www.notion.so/31856ffea15941ac8acc9b885bd7af1a",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [{ "plain_text": "记录会议决定" }]
+            },
+            "正文": {
+              "type": "rich_text",
+              "rich_text": [{ "plain_text": "逐条记录决定和责任人。" }]
+            },
+            "什么时候用": { "type": "rich_text", "rich_text": [] },
+            "环节": { "type": "select", "select": null },
+            "角色": { "type": "relation", "has_more": false, "relation": [] }
+          }
+        }
+      ]
+    }
+  }
+}
