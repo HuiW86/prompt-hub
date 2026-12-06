@@ -1,12 +1,12 @@
 # Prompt Hub 新界面与 Mac 验收
 
-`pnpm org:dev` 启动新产品界面，`pnpm org:build` 构建对应桌面包。运行后使用已配置的唤起键（默认 ⌥Space）。空查询进入三列全景，输入后进入带预览的单列搜索。↵ 复制正文或打开结构条目，⌘K 打开可用动作。资料库以阶段 × 角色矩阵为入口，可进入角色工作台或按库浏览。
+`pnpm tauri dev` 启动新产品界面，`pnpm tauri build` 构建对应桌面包。运行后使用已配置的唤起键（默认 ⌥Space）。空查询进入三列全景，输入后进入带预览的单列搜索。↵ 复制正文或打开结构条目，⌘K 打开可用动作。资料库以阶段 × 角色矩阵为入口，可进入角色工作台或按库浏览。
 
 ## 本机目录
 
 应用从应用数据目录下的 `org/catalog` 只读加载。按照 ADR-039，`org` 可以是生成物仓库的本地 Git 副本。唤起时检查本地 HEAD，仅在版本变更时重读。也支持普通目录进行预览。读取失败时保留当前窗口上次成功载入的条目，并显示重试入口。
 
-M3② 与正式生成物的联调仍待完成。本步使用的临时目录格式集中在 `src/org/catalog.ts` 与 Rust 的 `org.rs`。每个文件是 JSON 数组，名称取自 `prompts、roles、stages、skills、resources、standards、gates、deliverables、flows`。条目需要跨文件唯一的 `id` 与 `title`。正文、摘要、角色关联、阶段关联及工作环节分别使用 `body、summary、roleId、stageId、phase`；角色分工使用 `raci`（阶段 ID 到 R/A/C/I 的映射），流程模板使用有序的 `stageIds`。可运行样例见同目录的 `fixture.py`。
+正式生成物的契约见 [接入说明](../../scripts/org-catalog/README.md)。原生验收 fixture 使用兼容的原型数组。每个文件是 JSON 数组，名称取自 `prompts、roles、stages、skills、resources、standards、gates、deliverables、flows`。条目需要跨文件唯一的 `id` 与 `title`。正文、摘要、角色关联、阶段关联及工作环节分别使用 `body、summary、roleId、stageId、phase`；角色分工使用 `raci`（阶段 ID 到 R/A/C/I 的映射），流程模板使用有序的 `stageIds`。可运行样例见同目录的 `fixture.py`。
 
 ## 复验 ADR-040 §7
 
@@ -14,7 +14,7 @@ M3② 与正式生成物的联调仍待完成。本步使用的临时目录格�
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm org:build --bundles app --no-sign --config '{"identifier":"dev.prompt-hub.orgbench","bundle":{"createUpdaterArtifacts":false}}'
+pnpm tauri build --bundles app --no-sign --config '{"identifier":"dev.prompt-hub.orgbench","bundle":{"createUpdaterArtifacts":false}}'
 tools_dir="$(mktemp -d)"
 swiftc bench/org-ui/driver.swift bench/org-ui/Chord.swift -o "$tools_dir/drive"
 swiftc bench/org-ui/first-frame.swift bench/org-ui/Chord.swift -o "$tools_dir/first-frame"

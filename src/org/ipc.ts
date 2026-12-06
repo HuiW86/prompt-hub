@@ -36,6 +36,10 @@ export async function readCatalog(knownRevision: string | null) {
   );
 }
 export const hideHud = () => invoke<void>("hide_window");
+export const readHotkey = () =>
+  invoke<{ accelerator: string; registered: boolean }>("get_global_hotkey");
+export const saveHotkey = (accelerator: string) =>
+  invoke<void>("set_global_hotkey", { accelerator });
 export const openLibrary = (id: string | null = null) =>
   invoke<void>("open_org_library", { id });
 export async function applyAccent() {

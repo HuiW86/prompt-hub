@@ -58,7 +58,7 @@ git clone https://github.com/HuiW86/prompt-hub-org.git "$ORG_CHECKOUT"
 mkdir -p "$HOME/Library/LaunchAgents"
 cp scripts/org-catalog/dev.prompt-hub.org-pull.plist "$HOME/Library/LaunchAgents/"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.prompt-hub.org-pull.plist"
-pnpm org:dev
+pnpm tauri dev
 ```
 
 LaunchAgent 在登录时和每五分钟执行一次快进拉取。组织资料库打开和 HUD 唤起
@@ -68,8 +68,10 @@ LaunchAgent 在登录时和每五分钟执行一次快进拉取。组织资料�
 
 ## 0.3.1 使用记录迁移
 
-组织 HUD 或资料库首次读取历史时，在同一份 `prompt-hub.db` 中创建
-`org_usage_events` 并迁入以下事件。旧表和 `user_version` 保持原样。
+启动时在同一份 `prompt-hub.db` 中创建 `org_usage_events`。旧库先写入完整的
+`backups/pre-migrate-*.db`，再在单个事务中归档以下事件、删除旧产品表并切换
+到 v20。升级后的活动表为 `settings` 和 `org_usage_events`，自定义唤起快捷键保留。
+新安装直接创建这两张表。
 
 | 0.3.1 表 | 归档与匹配 |
 | --- | --- |
@@ -77,7 +79,7 @@ LaunchAgent 在登录时和每五分钟执行一次快进拉取。组织资料�
 | `skill_usage`、`resource_usage` | 保留每条事件与原技能或资源 ID。正式目录目前覆盖角色与提示词，技能与资源历史显示为「旧结构」，有同类型本地 ID 时可关联 |
 
 每条历史以旧表名和记录 ID 去重。缺少有效文本 ID 的提示词事件用 SQLite
-原行号归档。导入在单个事务中完成，每次读取时补入旧版新写的事件。资料库显示
+原行号归档。旧源表存在时读取器可幂等归档，源表缺失时跳过。资料库显示
 已归档总数、旧结构数和异常数。坏字段保留原始 SQLite 值，异常记录计入归档
 统计。无法匹配或匹配不唯一的记录保留为「旧结构」。匹配使用当前本机目录，
 因此之后补齐唯一的本地 ID 即可关联历史。
@@ -85,3 +87,6 @@ LaunchAgent 在登录时和每五分钟执行一次快进拉取。组织资料�
 新版在剪贴板写入成功后记一次使用，并按新版目录 ID 计数。空结果搜索在按
 回车时记一条本机事件。旧版资源、技能和提示词的累计字段属于派生计数，
 迁移以三张事件表为准。使用数据仅存于本机数据库。
+
+可选的只读 MCP 以组织 Git 副本路径或 `PROMPT_HUB_ORG` 启动，提供
+`list_catalog`。桌面的 SQLite 路径由桌面应用使用。

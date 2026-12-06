@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "src-tauri/crates/prompt-hub-mcp/**"
+      - "src-tauri/crates/repo-core/src/catalog.rs"
       - ".github/workflows/mcp-package.yml"
   push:
     branches: [main]
     paths:
       - "src-tauri/crates/prompt-hub-mcp/**"
+      - "src-tauri/crates/repo-core/src/catalog.rs"
       - ".github/workflows/mcp-package.yml"
 
 permissions:

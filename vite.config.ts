@@ -7,7 +7,6 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   plugins: [react()],
-  build: { rollupOptions: { input: ["index.html", "org.html"] } },
 
   // ADR-017 §5.5 / GHSA-2rcp-jvr4-r259: a wide envPrefix would inline
   // TAURI_SIGNING_PRIVATE_KEY into the shipped frontend bundle (= leaking the

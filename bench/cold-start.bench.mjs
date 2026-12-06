@@ -2,7 +2,7 @@
 // Cold-start benchmark — measure spawn → first window visible.
 //
 // Each iteration spawns a fresh debug binary, polls CGWindowList via Swift
-// inline until a prompt-hub-owned window appears, records elapsed ms, then
+// inline until the new process has a visible window, records elapsed ms, then
 // kills the process. Reports P50/P95/P99 across N rounds.
 //
 // Scope: measures process spawn + Tauri runtime init + first window creation.
@@ -43,10 +43,12 @@ if (!existsSync(BINARY)) {
 }
 
 const SWIFT_PROBE_SRC = `import CoreGraphics
-if let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] {
+guard let pid = Int32(CommandLine.arguments.last ?? "") else { exit(2) }
+if let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] {
   for w in list {
-    let owner = w[kCGWindowOwnerName as String] as? String ?? ""
-    if owner.lowercased().contains("prompt-hub") { exit(0) }
+    let owner = w[kCGWindowOwnerPID as String] as? Int32
+    let bounds = w[kCGWindowBounds as String] as? [String: Double]
+    if owner == pid && bounds?["Width"] == 1060 { exit(0) }
   }
 }
 exit(1)
@@ -77,8 +79,8 @@ function ensureProbe() {
   }
 }
 
-function probeWindow() {
-  const res = spawnSync(PROBE_BIN, [], { encoding: "utf8" });
+function probeWindow(pid) {
+  const res = spawnSync(PROBE_BIN, [String(pid)], { encoding: "utf8" });
   return res.status === 0;
 }
 
@@ -120,15 +122,13 @@ async function runOnce(home) {
   let elapsed = null;
   const deadline = t0 + TIMEOUT_MS;
   while (performance.now() < deadline) {
-    if (probeWindow()) {
+    if (probeWindow(proc.pid)) {
       elapsed = performance.now() - t0;
       break;
     }
     await sleep(POLL_INTERVAL_MS);
   }
   await killTree(proc.pid);
-  // Wait until CGWindow drops the entry so the next round starts clean.
-  while (probeWindow()) await sleep(50);
   if (elapsed == null)
     throw new Error(`Window did not appear within ${TIMEOUT_MS}ms`);
   return elapsed;
@@ -167,7 +167,7 @@ async function main() {
   const p95 = percentile(sorted, 95);
   const p99 = percentile(sorted, 99);
   console.log("");
-  console.log("cold-start results (spawn → first CGWindow entry):");
+  console.log("cold-start results (spawn → visible organization library):");
   console.log(`  n      = ${samples.length}`);
   console.log(`  mean   = ${mean.toFixed(2)} ms`);
   console.log(`  p50    = ${p50.toFixed(2)} ms`);

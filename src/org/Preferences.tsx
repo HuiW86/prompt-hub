@@ -1,0 +1,116 @@
+import { useEffect, useState } from "react";
+import { readHotkey, saveHotkey } from "./ipc";
+import { useUpdaterStore } from "./updater";
+
+export function Preferences({ open }: { open: boolean }) {
+  const [accelerator, setAccelerator] = useState("");
+  const [registered, setRegistered] = useState<boolean | null>(null);
+  const [hotkeyError, setHotkeyError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const updater = useUpdaterStore();
+
+  useEffect(() => {
+    void useUpdaterStore.getState().check();
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    void readHotkey().then(
+      (hotkey) => {
+        if (!current) return;
+        setAccelerator(hotkey.accelerator);
+        setRegistered(hotkey.registered);
+        setHotkeyError("");
+      },
+      () => {
+        if (current) setHotkeyError("无法读取唤起快捷键。");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [open]);
+
+  return (
+    <section
+      className="collection preferences"
+      hidden={!open}
+      aria-label="设置"
+    >
+      <h1>设置</h1>
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setSaving(true);
+          try {
+            await saveHotkey(accelerator.trim());
+            setRegistered(true);
+            setHotkeyError("");
+          } catch (error) {
+            setHotkeyError(String(error));
+            const hotkey = await readHotkey().catch(() => null);
+            if (hotkey) setRegistered(hotkey.registered);
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        <label>
+          唤起快捷键
+          <input
+            type="text"
+            value={accelerator}
+            onChange={(event) => setAccelerator(event.target.value)}
+            placeholder="Alt+Space"
+          />
+        </label>
+        <button type="submit" disabled={saving || !accelerator.trim()}>
+          保存快捷键
+        </button>
+        {registered === false && <p role="alert">唤起快捷键未注册。</p>}
+        {hotkeyError && <p role="alert">{hotkeyError}</p>}
+      </form>
+      <label>
+        <input
+          type="checkbox"
+          checked={updater.enabled}
+          disabled={updater.status === "downloading"}
+          onChange={(event) =>
+            event.target.checked
+              ? updater.acceptOptIn()
+              : updater.declineOptIn()
+          }
+        />
+        自动检查更新
+      </label>
+      {updater.enabled && (
+        <button
+          disabled={["checking", "downloading"].includes(updater.status)}
+          onClick={() => void updater.check(true)}
+        >
+          检查更新
+        </button>
+      )}
+      {updater.status === "available" && (
+        <button onClick={() => void updater.downloadAndInstall()}>
+          安装 {updater.availableVersion} 并重新启动
+        </button>
+      )}
+      {updater.status === "checking" && <p role="status">正在检查更新…</p>}
+      {updater.status === "uptodate" && <p role="status">已是最新版本</p>}
+      {updater.status === "downloading" && (
+        <p role="status">
+          正在安装更新…
+          <progress
+            aria-label="更新下载进度"
+            value={updater.downloadProgress ?? undefined}
+            max={1}
+          />
+        </p>
+      )}
+      {updater.status === "error" && (
+        <p role="alert">更新失败。{updater.error}</p>
+      )}
+    </section>
+  );
+}

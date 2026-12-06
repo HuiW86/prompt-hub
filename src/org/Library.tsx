@@ -25,6 +25,8 @@ import {
 } from "./catalog";
 import { useCatalog } from "./useCatalog";
 import { useUsage } from "./useUsage";
+import { Preferences } from "./Preferences";
+import { useUpdaterStore } from "./updater";
 const marks: Record<string, string> = {
   R: "主责",
   A: "批准",
@@ -133,6 +135,10 @@ function Matrix({
 }
 export function Library() {
   const { entries, ready, error, reload } = useCatalog();
+  const [preferences, setPreferences] = useState(false);
+  const updateAvailable = useUpdaterStore(
+    (state) => state.status === "available",
+  );
   const {
     counts,
     report,
@@ -168,6 +174,7 @@ export function Library() {
       setId(payload ?? "");
       setPhase(phases[0]);
       setView("matrix");
+      setPreferences(false);
       setNotice("");
       void reload();
       void reloadUsage();
@@ -205,7 +212,8 @@ export function Library() {
       onKeyDownCapture={(e) => {
         if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         if (e.key === "Escape") {
-          if (id) back();
+          if (preferences) setPreferences(false);
+          else if (id) back();
           else setQuery("");
         }
         if (
@@ -226,8 +234,11 @@ export function Library() {
           Prompt Hub
         </div>
         <button
-          aria-current={view === "matrix" && !searching ? "page" : undefined}
+          aria-current={
+            !preferences && view === "matrix" && !searching ? "page" : undefined
+          }
           onClick={() => {
+            setPreferences(false);
             setView("matrix");
             setId("");
             setQuery("");
@@ -240,8 +251,11 @@ export function Library() {
         {Object.entries(labels).map(([key, title]) => (
           <button
             key={key}
-            aria-current={view === key && !searching ? "page" : undefined}
+            aria-current={
+              !preferences && view === key && !searching ? "page" : undefined
+            }
             onClick={() => {
+              setPreferences(false);
               setView(key as Kind);
               setId("");
               setQuery("");
@@ -250,8 +264,15 @@ export function Library() {
             {title}
           </button>
         ))}
+        <button
+          aria-current={preferences ? "page" : undefined}
+          onClick={() => setPreferences(true)}
+        >
+          {updateAvailable ? "设置 · 有可用更新" : "设置"}
+        </button>
       </nav>
-      <div className="workspace">
+      <Preferences open={preferences} />
+      <div className="workspace" hidden={preferences}>
         <header>
           <Search />
           <input

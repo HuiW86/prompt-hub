@@ -1,55 +1,9 @@
 use chrono::{DateTime, Utc};
-use repo_core::models::{UsageSource, UsageTargetType};
+use repo_core::usage_migration::{archive_legacy, ensure_table};
 use repo_core::{RepoError, RepoResult};
 use rusqlite::{params, types::ValueRef, Connection, Row, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-
-const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS org_usage_events (
-    id INTEGER PRIMARY KEY,
-    legacy_table TEXT,
-    legacy_key TEXT,
-    legacy_id,
-    target_kind,
-    target_id,
-    used_at,
-    source,
-    modifier_ids,
-    sop_id,
-    sop_step_order,
-    phase_id,
-    session_started_at,
-    missed_query TEXT,
-    UNIQUE (legacy_table, legacy_key)
-);";
-
-const IMPORT: &str = "
-INSERT INTO org_usage_events (
-    legacy_table, legacy_key, legacy_id, target_kind, target_id, used_at,
-    source, modifier_ids, sop_id, sop_step_order, phase_id, session_started_at
-)
-SELECT 'usage_records',
-    CASE WHEN typeof(id) = 'text' AND length(trim(id)) > 0
-         THEN 'id:' || hex(CAST(id AS BLOB)) ELSE 'row:' || rowid END,
-    id, target_type, target_id, timestamp, source, modifier_ids,
-    sop_id, sop_step_order, phase_id, session_started_at
-FROM usage_records WHERE true
-ON CONFLICT(legacy_table, legacy_key) DO NOTHING;
-
-INSERT INTO org_usage_events (
-    legacy_table, legacy_key, legacy_id, target_kind, target_id, used_at
-)
-SELECT 'skill_usage', 'id:' || id, id, 'skills', skill_id, used_at
-FROM skill_usage WHERE true
-ON CONFLICT(legacy_table, legacy_key) DO NOTHING;
-
-INSERT INTO org_usage_events (
-    legacy_table, legacy_key, legacy_id, target_kind, target_id, used_at
-)
-SELECT 'resource_usage', 'id:' || id, id, 'resources', resource_id, used_at
-FROM resource_usage WHERE true
-ON CONFLICT(legacy_table, legacy_key) DO NOTHING;";
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -106,9 +60,19 @@ fn text(value: ValueRef<'_>) -> Option<&str> {
 
 fn malformed_prompt(row: &Row<'_>, kind: Option<&str>) -> rusqlite::Result<bool> {
     let is_text_or_null = |value: ValueRef<'_>| value == ValueRef::Null || value.as_str().is_ok();
-    let source_valid = text(row.get_ref("source")?)
-        .and_then(UsageSource::parse)
-        .is_some();
+    let source_valid = matches!(
+        text(row.get_ref("source")?),
+        Some(
+            "macro_area"
+                | "scene"
+                | "recent"
+                | "sop"
+                | "composition"
+                | "phase_bar"
+                | "live_cue"
+                | "role_hub"
+        )
+    );
     let modifiers = row.get_ref("modifier_ids")?;
     let modifiers_valid = modifiers == ValueRef::Null
         || modifiers
@@ -117,7 +81,10 @@ fn malformed_prompt(row: &Row<'_>, kind: Option<&str>) -> rusqlite::Result<bool>
             .is_some_and(|value| serde_json::from_str::<Vec<String>>(value).is_ok());
     let session = row.get_ref("session_started_at")?;
     Ok(text(row.get_ref("legacy_id")?).is_none()
-        || kind.and_then(UsageTargetType::from_str).is_none()
+        || !matches!(
+            kind,
+            Some("modifier" | "macro" | "phrase" | "composition" | "alignment")
+        )
         || !source_valid
         || !modifiers_valid
         || !is_text_or_null(row.get_ref("sop_id")?)
@@ -131,8 +98,7 @@ fn malformed_prompt(row: &Row<'_>, kind: Option<&str>) -> rusqlite::Result<bool>
 
 pub fn migrate_and_read(conn: &mut Connection) -> RepoResult<UsageReport> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    tx.execute_batch(SCHEMA)?;
-    tx.execute_batch(IMPORT)?;
+    archive_legacy(&tx)?;
     let mut report = UsageReport::default();
     let mut groups = BTreeMap::new();
     {
@@ -224,7 +190,7 @@ pub fn record(conn: &mut Connection, surface: UsageSurface, input: UsageInput) -
         _ => return Err(RepoError::Other("invalid organization usage event".into())),
     };
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    tx.execute_batch(SCHEMA)?;
+    ensure_table(&tx)?;
     tx.execute(
         "INSERT INTO org_usage_events (target_kind, target_id, used_at, source, missed_query)
          VALUES (?1, ?2, ?3, ?4, ?5)",

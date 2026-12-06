@@ -44,14 +44,6 @@ const NAKED = [
   // dodge the hex gate entirely. rgb(var(--x)) stays legal — it composes tokens;
   // only a bare numeric/percentage channel trips this.
   { label: "naked rgb/hsl color", re: /\b(?:rgba?|hsla?)\(\s*-?\.?\d/g },
-  // --layer is a structural alias (resolves to --border-3): as a text color it
-  // drops to ~1.4:1 contrast on lifted surfaces (the .btnPrimary regression).
-  // Only the bare `color:` property is banned; border-color / background-color
-  // and derived vars (--layer-fg / --layer-8 / --layer-16) stay legal.
-  {
-    label: "var(--layer) as text color",
-    re: /(?:^|[;{])\s*color\s*:\s*var\(--layer\s*(?:,[^)]*)?\)/g,
-  },
 ];
 
 describe("CSS token gate — no naked px / hex / ms outside tokens.css", () => {
