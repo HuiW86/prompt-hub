@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matches, parseCatalog } from "./catalog";
+import { parseCatalog, searchCatalog } from "./catalog";
 describe("local catalog boundary", () => {
   const item = {
     id: "p1",
@@ -12,8 +12,8 @@ describe("local catalog boundary", () => {
     const [row] = parseCatalog([item]);
     expect(row.body).toBe(item.body);
     for (const query of ["提示词", "交互", "检查", "设计"])
-      expect(matches(row, query)).toBe(true);
-    expect(matches(row, "无结果")).toBe(false);
+      expect(searchCatalog([row], query)).toEqual([row]);
+    expect(searchCatalog([row], "无结果")).toEqual([]);
   });
   it("rejects duplicate identifiers across files and unknown object kinds", () => {
     expect(() => parseCatalog([item, { ...item, kind: "roles" }])).toThrow();
