@@ -88,7 +88,7 @@ def exercise(args, home, db, drive, pinyin):
                 if not db.exists():
                     return False
                 with sqlite3.connect(db) as conn:
-                    return conn.execute("pragma user_version").fetchone()[0] >= 19
+                    return conn.execute("pragma user_version").fetchone()[0] >= 20
 
             wait(schema_ready)
         finally:

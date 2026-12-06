@@ -179,6 +179,16 @@ nav h2 {
   min-width: 0;
   background: var(--org-paper);
 }
+.preferences {
+  background: var(--org-paper);
+}
+.preferences input[type="text"] {
+  display: block;
+  border-bottom: var(--hairline) solid var(--org-line);
+}
+.preferences input[type="checkbox"] {
+  width: auto;
+}
 .section-title {
   padding: 0;
   justify-content: space-between;

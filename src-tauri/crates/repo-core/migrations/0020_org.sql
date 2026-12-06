@@ -1,0 +1,31 @@
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO settings (key, value) VALUES ('global_hotkey', 'Alt+Space')
+ON CONFLICT(key) DO NOTHING;
+
+DROP TABLE IF EXISTS usage_records;
+DROP TABLE IF EXISTS skill_usage;
+DROP TABLE IF EXISTS resource_usage;
+DROP TABLE IF EXISTS skill_legacy_mappings;
+DROP TABLE IF EXISTS role_links;
+DROP TABLE IF EXISTS org_common_items;
+DROP TABLE IF EXISTS org_common_groups;
+DROP TABLE IF EXISTS roles;
+DROP TABLE IF EXISTS resources;
+DROP TABLE IF EXISTS capabilities;
+DROP TABLE IF EXISTS role_hub_state;
+DROP TABLE IF EXISTS skills;
+DROP TABLE IF EXISTS sop_steps;
+DROP TABLE IF EXISTS sops;
+DROP TABLE IF EXISTS panorama_placements;
+DROP TABLE IF EXISTS websites;
+DROP TABLE IF EXISTS website_groups;
+DROP TABLE IF EXISTS drafts;
+DROP TABLE IF EXISTS compositions;
+DROP TABLE IF EXISTS modifiers;
+DROP TABLE IF EXISTS macros;
+DROP TABLE IF EXISTS phrases;
+DROP TABLE IF EXISTS sub_stages;
+DROP TABLE IF EXISTS scenes;
+DROP TABLE IF EXISTS alignment_phrases;
+DROP TABLE IF EXISTS alignment_axis_values;
+DROP TABLE IF EXISTS phases;

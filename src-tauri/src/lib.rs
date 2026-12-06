@@ -1,5 +1,5 @@
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
@@ -9,20 +9,18 @@ use tauri_plugin_log::{Target, TargetKind};
 
 #[cfg(feature = "bench")]
 mod bench;
-mod commands;
-mod error;
+mod hotkey;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
 mod org;
 
-use commands::AppState;
+struct AppState {
+    conn: Mutex<rusqlite::Connection>,
+    db_path: std::path::PathBuf,
+    hotkey_registered: AtomicBool,
+    current_hotkey: Mutex<String>,
+}
 
-// Cover the monitor under the cursor with the overlay. Runs on every wake (not
-// just at setup) so resolution changes, display hot-plug, and the cursor's
-// current screen in multi-monitor setups are all honored — otherwise the window
-// stays frozen at the startup-time primary-monitor geometry. Full-screen-cover
-// style A: spans the entire monitor including the macOS menu bar (monitor.size(),
-// not work area).
 #[cfg(desktop)]
 fn fit_to_active_monitor(window: &tauri::WebviewWindow) {
     let monitor = window
@@ -34,26 +32,14 @@ fn fit_to_active_monitor(window: &tauri::WebviewWindow) {
     if let Some(monitor) = monitor {
         let size = monitor.size();
         let pos = monitor.position();
-        if window
-            .app_handle()
-            .config()
-            .app
-            .windows
-            .iter()
-            .any(|w| w.label == "library")
-        {
-            let scale = monitor.scale_factor();
-            let width = size.width.min((720.0 * scale) as u32);
-            let height = size.height.min((440.0 * scale) as u32);
-            let _ = window.set_size(PhysicalSize::new(width, height));
-            let _ = window.set_position(PhysicalPosition::new(
-                pos.x + ((size.width - width) / 2) as i32,
-                pos.y + ((size.height - height) / 2) as i32,
-            ));
-            return;
-        }
-        let _ = window.set_size(PhysicalSize::new(size.width, size.height));
-        let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
+        let scale = monitor.scale_factor();
+        let width = size.width.min((720.0 * scale) as u32);
+        let height = size.height.min((440.0 * scale) as u32);
+        let _ = window.set_size(PhysicalSize::new(width, height));
+        let _ = window.set_position(PhysicalPosition::new(
+            pos.x + ((size.width - width) / 2) as i32,
+            pos.y + ((size.height - height) / 2) as i32,
+        ));
     }
 }
 
@@ -95,43 +81,19 @@ pub(crate) fn wake_on_main_thread(window: &tauri::WebviewWindow) {
     #[cfg(target_os = "macos")]
     {
         macos::wake(window);
-        if window.app_handle().get_webview_window("library").is_some() {
-            // The HUD has a real text input. A key panel with the containing
-            // Tao view as first responder can leave keyboard focus on AXWindow.
-            let _ = window.with_webview(|webview| {
-                let view = unsafe { &*webview.inner().cast::<objc2_app_kit::NSView>() };
-                if let Some(panel) = view.window() {
-                    panel.makeFirstResponder(Some(view));
-                }
-            });
-        }
-    }
-    // AFTER the window is up, never before: the C1 budget is measured to the
-    // moment the overlay is on screen, and nothing about this stamp is worth a
-    // millisecond of it. Formatting one timestamp is all that happens here — no
-    // database, no lock, no allocation worth naming.
-    //
-    // This is the session boundary the drift ledger groups by (ADR-029 子决策 4
-    // / HANDOFF 21.1): every usage record written until the next wake carries
-    // this value, which is what makes "the cues that followed this opening
-    // phrase" a bounded question instead of a search through all history.
-    emit_wake(window);
-}
 
-// One `wake` event carrying the moment this summon happened. The frontend
-// stamps every usage record with it; a record written before any wake (a dev
-// window, a test) falls back to the renderer's own start time, and one written
-// by a build older than this carries NULL, which the ledger skips.
-#[cfg(desktop)]
-fn emit_wake(window: &tauri::WebviewWindow) {
+        // The HUD has a real text input. A key panel with the containing
+        // Tao view as first responder can leave keyboard focus on AXWindow.
+        let _ = window.with_webview(|webview| {
+            let view = unsafe { &*webview.inner().cast::<objc2_app_kit::NSView>() };
+            if let Some(panel) = view.window() {
+                panel.makeFirstResponder(Some(view));
+            }
+        });
+    }
     use tauri::Emitter;
-    let started_at = chrono::Utc::now().to_rfc3339();
-    if let Err(e) = window.emit(
-        "wake",
-        serde_json::json!({ "sessionStartedAt": started_at }),
-    ) {
-        // A dropped stamp costs one session's attribution, not the wake itself.
-        log::warn!("failed to emit wake event: {e}");
+    if let Err(error) = window.emit("wake", ()) {
+        log::warn!("failed to emit wake event: {error}");
     }
 }
 
@@ -139,18 +101,6 @@ fn emit_wake(window: &tauri::WebviewWindow) {
 // exit(1). Called from setup() when the DB path cannot be resolved or the DB
 // cannot be opened/migrated — a bare panic there happens before anything is
 // visible, so a double-clicked .app would just vanish.
-//
-// Deliberately bypasses tauri-plugin-dialog and never returns to the event
-// loop. The plugin cannot give us a synchronous dialog here: it dispatches
-// over the event-loop proxy, so its blocking API called on the main thread
-// waits for a task the blocked loop can never run. Returning Err from setup
-// is no better than panicking (tauri maps it to an invisible
-// `panic!("Failed to setup app")`), and returning Ok(()) to keep the loop
-// alive means a half-built app — webview booting, no real AppState, no
-// shortcut plugin — runs alongside the dialog. An earlier version did exactly
-// that (throwaway in-memory AppState, worker thread, handle.exit(1)) and
-// crashed in the RunEvent::Exit handler on dismissal because that handler
-// assumes setup completed (G4 D3, exit code 101).
 //
 // rfd's sync show() with no parent is safe to block the main thread on for
 // the targets we ship: macOS renders it out of process via
@@ -218,12 +168,6 @@ fn run_daily_backup_if_due(app: &tauri::AppHandle) {
 
 // Keep the daily schedule running for as long as the app does.
 //
-// A dedicated std thread rather than an async task, and the reason is the shape
-// of the schedule, not the blocking. A short blocking command on a tokio worker
-// is fine — it is what Tauri recommends for heavy commands and what
-// `import_data` now does. This one differs by being periodic rather than
-// request-driven: it has to outlive every request and spend an hour at a time
-// asleep, which is exactly what a shared runtime worker must never do.
 fn spawn_daily_backup_thread(app: tauri::AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(DAILY_BACKUP_POLL);
@@ -271,14 +215,8 @@ pub fn run() {
             }
         })
         .plugin(log_plugin)
-        // Auto-update (ADR-017). The check/download/install commands are driven
-        // from the frontend (updaterStore) over the capability allowlist; the
-        // process plugin backs relaunch() after install (#2273). The actual
-        // check runs in JS off the ⌥Space wake hot path, never threatening C1.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        // Native save/open dialogs for data export/import (PRD §7.5).
-        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // Resolve the DB path and open+migrate. Both are fallible on a
             // user machine (missing/read-only home dir, corrupt or
@@ -334,7 +272,7 @@ pub fn run() {
             // instead of leaving the app with no wake key.
             let stored = repo_core::settings::global_hotkey(&conn)
                 .unwrap_or_else(|_| repo_core::settings::DEFAULT_GLOBAL_HOTKEY.to_string());
-            let hotkey = if commands::parse_accelerator(&stored).is_ok() {
+            let hotkey = if hotkey::parse_accelerator(&stored).is_ok() {
                 stored
             } else {
                 log::warn!(
@@ -360,7 +298,6 @@ pub fn run() {
             app.manage(AppState {
                 conn: Mutex::new(conn),
                 db_path,
-                copy_seq: AtomicU64::new(0),
                 // Optimistic default; the desktop shortcut setup below flips it
                 // false if register() fails.
                 hotkey_registered: AtomicBool::new(true),
@@ -369,12 +306,6 @@ pub fn run() {
 
             #[cfg(desktop)]
             {
-                // Cover the active monitor instead of using tauri.conf.json
-                // `fullscreen: true`, which on macOS creates a system fullscreen
-                // Space (independent space, no alwaysOnTop, transparency disabled
-                // — incompatible with spec §1.1 "全屏覆盖窗口浮于所有应用上方不抢焦点").
-                // The same fit runs on every wake (see the shortcut handler), so
-                // this is just the initial geometry.
                 if let Some(window) = app.get_webview_window("main") {
                     fit_to_active_monitor(&window);
 
@@ -394,7 +325,7 @@ pub fn run() {
 
                 // Safe: `hotkey` was resolved above to a value that parses.
                 let toggle =
-                    commands::parse_accelerator(&hotkey).expect("resolved wake chord must parse");
+                    hotkey::parse_accelerator(&hotkey).expect("resolved wake chord must parse");
                 app.handle().plugin(
                     tauri_plugin_global_shortcut::Builder::new()
                         // A builder-level handler fires for every registered
@@ -407,11 +338,6 @@ pub fn run() {
                             let Some(window) = app.get_webview_window("main") else {
                                 return;
                             };
-                            // Bump copy_seq so any pending delayed hide from
-                            // an earlier copy can't trample this toggle.
-                            app.state::<AppState>()
-                                .copy_seq
-                                .fetch_add(1, Ordering::SeqCst);
                             if window.is_visible().unwrap_or(false) {
                                 let _ = window.hide();
                             } else {
@@ -426,9 +352,9 @@ pub fn run() {
                 // maps to the invisible "Failed to setup app" panic, so a
                 // double-clicked .app just vanishes. Instead record the failure in
                 // AppState (hotkey_registered → false) and keep booting; the
-                // frontend queries it at mount and warns the user. Wake is still
+                // settings page can report it. Wake is still
                 // reachable without the chord — via the Dock / relaunch reopen
-                // handler below and `show_window` — and the user can rebind to a
+                // handler below — and the user can rebind to a
                 // free chord from settings (ADR-027).
                 if let Err(e) = app.global_shortcut().register(toggle) {
                     log::error!("global shortcut {hotkey} registration failed: {e}");
@@ -457,88 +383,9 @@ pub fn run() {
             org::org_record_usage,
             org::open_org_library,
             org::system_accent,
-            commands::list_websites,
-            commands::save_website,
-            commands::delete_website,
-            commands::restore_website,
-            commands::save_website_group,
-            commands::delete_website_group,
-            commands::reorder_websites,
-            commands::reorder_website_groups,
-            commands::open_website,
-            commands::role_hub_imported,
-            commands::list_role_hub,
-            commands::import_role_hub_index,
-            commands::record_resource_use,
-            commands::open_resource,
-            commands::list_skills,
-            commands::import_skill_index,
-            commands::record_skill_use,
-            commands::set_skill_pin,
-            commands::list_panorama_placements,
-            commands::set_panorama_placement,
-            commands::list_phases,
-            commands::list_alignment_phrases,
-            commands::list_macros,
-            commands::list_modifiers,
-            commands::list_compositions,
-            commands::list_scenes_with_children,
-            commands::list_recent_usage,
-            commands::count_today_usage,
-            commands::record_usage,
-            commands::hide_window,
-            commands::show_window,
-            commands::hotkey_registered,
-            commands::get_global_hotkey,
-            commands::set_global_hotkey,
-            commands::list_drafts,
-            commands::count_pending_drafts,
-            commands::get_draft,
-            commands::promote_draft,
-            commands::update_draft,
-            commands::discard_draft,
-            commands::restore_draft,
-            commands::create_macro,
-            commands::update_macro,
-            commands::delete_macro,
-            commands::reorder_macros,
-            commands::create_modifier,
-            commands::update_modifier,
-            commands::delete_modifier,
-            commands::reorder_modifiers,
-            commands::create_alignment_phrase,
-            commands::update_alignment_phrase,
-            commands::delete_alignment_phrase,
-            commands::reorder_alignment_phrases,
-            commands::set_default_alignment_phrase,
-            commands::list_alignment_axis_values,
-            commands::create_alignment_axis_value,
-            commands::update_alignment_axis_value,
-            commands::delete_alignment_axis_value,
-            commands::reorder_alignment_axis_values,
-            commands::summarize_drift_ledger,
-            commands::create_composition,
-            commands::update_composition,
-            commands::delete_composition,
-            commands::reorder_compositions,
-            commands::create_phrase,
-            commands::update_phrase,
-            commands::delete_phrase,
-            commands::reorder_phrases,
-            commands::move_phrase,
-            commands::create_scene,
-            commands::update_scene,
-            commands::delete_scene,
-            commands::reorder_scenes,
-            commands::create_sub_stage,
-            commands::update_sub_stage,
-            commands::delete_sub_stage,
-            commands::reorder_sub_stages,
-            commands::restore_asset,
-            commands::list_trash,
-            commands::purge_trash,
-            commands::export_data,
-            commands::import_data,
+            org::hide_window,
+            hotkey::get_global_hotkey,
+            hotkey::set_global_hotkey,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -551,13 +398,10 @@ pub fn run() {
         // window so you can rebind. It also fixes a standalone defect — the
         // window is created hidden, so before this handler existed clicking the
         // Dock icon did nothing whatsoever.
-        #[cfg(desktop)]
+        #[cfg(target_os = "macos")]
         if let RunEvent::Reopen { .. } = event {
             // Unconditional wake, not a toggle: a reopen is the user asking to
             // see the window, never to dismiss it.
-            if let Some(state) = app.try_state::<AppState>() {
-                state.copy_seq.fetch_add(1, Ordering::SeqCst);
-            }
             wake_main_window(app);
         }
 

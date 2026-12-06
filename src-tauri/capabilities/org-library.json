@@ -1,6 +1,12 @@
 {
   "identifier": "org-library",
-  "description": "Receive navigation events in the organization library",
+  "description": "Library navigation and opted-in desktop updates",
   "windows": ["library"],
-  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:resources:allow-close",
+    "updater:default",
+    "process:allow-restart"
+  ]
 }

@@ -3,12 +3,7 @@
 //! Scope discipline: this table exists for exactly one reason — Rust needs a
 //! value BEFORE the webview mounts, so localStorage (where every other
 //! preference lives) cannot supply it. `global_hotkey` is the only such key
-//! today. Adding a key here that the frontend could have owned splits the
-//! settings story for no gain; see the membership rule in migration
-//! `0012_settings.sql` and the table in `src/stores/settingsStore.ts`.
-//!
-//! Not exported: these values are machine-local configuration, not portable
-//! assets (`export.rs` deliberately omits the table).
+//! today. These settings stay in the local SQLite database.
 
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -18,7 +13,7 @@ use crate::error::RepoResult;
 pub const GLOBAL_HOTKEY_KEY: &str = "global_hotkey";
 
 /// Shipped default wake chord, in `tauri-plugin-global-shortcut` accelerator
-/// syntax. Seeded by migration 0012 and used as the in-code fallback, so the
+/// syntax. Seeded by the schema migration and used as the in-code fallback, so the
 /// two can never disagree.
 pub const DEFAULT_GLOBAL_HOTKEY: &str = "Alt+Space";
 

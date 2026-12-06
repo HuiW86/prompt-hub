@@ -6,7 +6,11 @@ const LOCAL_ID: &str = "59f57f8b-9ec2-4c2b-8522-fe022835827f";
 const NOTION_ID: &str = "c18dde0846e149479d8ae42ac3512774";
 
 fn snapshot(path: &std::path::Path) -> Connection {
-    let conn = db::open_and_migrate(path).unwrap();
+    let conn = Connection::open(path).unwrap();
+    conn.execute_batch(include_str!(
+        "../../repo-core/tests/fixtures/legacy-v19.sql"
+    ))
+    .unwrap();
     conn.execute_batch(
         "INSERT INTO skills (id, name, trigger_mode, source, status, order_index, created_at)
          VALUES ('review-skill', '评审规范', 'manual', 'self', 'active', 0, '2026-10-05T03:00:00Z');
@@ -15,6 +19,7 @@ fn snapshot(path: &std::path::Path) -> Connection {
          VALUES ('review-skill', '2026-10-07T08:01:00Z');
          INSERT INTO resource_usage (resource_id, used_at)
          VALUES ('review-guide', '2026-10-07T08:02:00Z');
+         INSERT INTO settings VALUES ('global_hotkey', 'Ctrl+Alt+J');
          INSERT INTO usage_records (id, timestamp, target_type, target_id, source, modifier_ids)
          VALUES ('assembled', '2026-10-07T09:00:00Z', 'composition', NULL, 'composition', '[\"m1\"]'),
                 ('orphan', '2026-10-08T14:00:00+08:00', 'phrase', 'removed-phrase', 'recent', NULL),
@@ -48,7 +53,7 @@ fn count(conn: &Connection, sql: &str) -> i64 {
 }
 
 #[test]
-fn migrates_every_snapshot_row_and_keeps_old_schema_available() {
+fn archives_every_snapshot_row_before_removing_the_old_tables() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("prompt-hub.db");
     let mut conn = snapshot(&path);
@@ -102,14 +107,40 @@ fn migrates_every_snapshot_row_and_keeps_old_schema_available() {
         serde_json::to_value(first).unwrap(),
     );
 
-    drop(conn);
-    let mut conn = db::open_and_migrate(&path).unwrap();
     conn.execute(
         "INSERT INTO usage_records (id, timestamp, target_type, target_id, source)
          VALUES ('while-on-old-ui', '2026-10-09T14:00:00Z', 'macro', ?1, 'recent')",
         [LOCAL_ID],
     )
     .unwrap();
+    drop(conn);
+    let mut conn = db::open_and_migrate(&path).unwrap();
+    assert_eq!(count(&conn, "PRAGMA user_version"), 20);
+    assert_eq!(
+        repo_core::settings::global_hotkey(&conn).unwrap(),
+        "Ctrl+Alt+J"
+    );
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT COUNT(*) FROM sqlite_schema
+                  WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        ),
+        2
+    );
+    let backup_path = std::fs::read_dir(repo_core::backups_dir_for(&path))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("pre-migrate-")
+        })
+        .unwrap();
+    let backup = Connection::open(backup_path).unwrap();
+    assert_eq!(count(&backup, "PRAGMA user_version"), 19);
+    assert_eq!(count(&backup, "SELECT COUNT(*) FROM usage_records"), 79);
     for surface in [UsageSurface::Hud, UsageSurface::Library] {
         record(
             &mut conn,
@@ -142,19 +173,44 @@ fn migrates_every_snapshot_row_and_keeps_old_schema_available() {
         2
     );
     assert_eq!(count(&conn, "SELECT COUNT(*) FROM org_usage_events"), 84);
-    assert_eq!(count(&conn, "SELECT COUNT(*) FROM usage_records"), 79);
-    assert_eq!(count(&conn, "SELECT COUNT(*) FROM skill_usage"), 1);
-    assert_eq!(count(&conn, "SELECT COUNT(*) FROM resource_usage"), 1);
+    assert_eq!(latest.malformed, 3);
+    drop(conn);
+    let mut reopened = db::open_and_migrate(&path).unwrap();
+    assert_eq!(
+        serde_json::to_value(migrate_and_read(&mut reopened).unwrap()).unwrap(),
+        serde_json::to_value(latest).unwrap()
+    );
 }
 
 #[test]
-fn missing_source_rolls_back_the_entire_import() {
+fn fresh_install_skips_absent_sources() {
     let directory = tempfile::tempdir().unwrap();
-    let mut conn = snapshot(&directory.path().join("prompt-hub.db"));
-    conn.execute_batch("ALTER TABLE resource_usage RENAME TO unavailable")
+    let path = directory.path().join("prompt-hub.db");
+    let mut conn = db::open_and_migrate(&path).unwrap();
+    assert_eq!(count(&conn, "PRAGMA user_version"), 20);
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT COUNT(*) FROM sqlite_schema
+                            WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        ),
+        2
+    );
+    assert_eq!(migrate_and_read(&mut conn).unwrap().migrated, 0);
+    assert!(!repo_core::backups_dir_for(&path).exists());
+}
+
+#[test]
+fn malformed_source_rolls_back_the_entire_cutover() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("prompt-hub.db");
+    let conn = snapshot(&path);
+    conn.execute_batch("ALTER TABLE resource_usage RENAME COLUMN used_at TO unavailable")
         .unwrap();
-    let error = migrate_and_read(&mut conn).err().unwrap().to_string();
-    assert!(error.contains("resource_usage"), "{error}");
+    drop(conn);
+    let error = db::open_and_migrate(&path).unwrap_err().to_string();
+    assert!(error.contains("used_at"), "{error}");
+    let conn = Connection::open(&path).unwrap();
     assert_eq!(
         count(
             &conn,
@@ -162,8 +218,11 @@ fn missing_source_rolls_back_the_entire_import() {
         ),
         0
     );
+    assert_eq!(count(&conn, "PRAGMA user_version"), 19);
     assert_eq!(count(&conn, "SELECT COUNT(*) FROM usage_records"), 78);
-    conn.execute_batch("ALTER TABLE unavailable RENAME TO resource_usage")
+    conn.execute_batch("ALTER TABLE resource_usage RENAME COLUMN unavailable TO used_at")
         .unwrap();
-    assert_eq!(migrate_and_read(&mut conn).unwrap().migrated, 80);
+    drop(conn);
+    let mut repaired = db::open_and_migrate(&path).unwrap();
+    assert_eq!(migrate_and_read(&mut repaired).unwrap().migrated, 80);
 }

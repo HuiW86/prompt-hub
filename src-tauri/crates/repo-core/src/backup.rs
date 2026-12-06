@@ -445,10 +445,8 @@ mod tests {
     /// used by the retention tests, which are about counting slots, not dedup.
     fn touch(conn: &Connection, n: usize) {
         conn.execute(
-            "INSERT INTO modifiers
-                (id, name, content, group_kind, usage_count, created_at, deprecated, order_index)
-             VALUES (?1, ?1, 'body', 'cognition', 0, '2026-09-04T00:00:00Z', 0, ?2)",
-            rusqlite::params![format!("mod-{n}"), n as i64],
+            "INSERT INTO settings (key, value) VALUES (?1, 'fixture')",
+            [format!("fixture-{n}")],
         )
         .expect("insert filler row");
     }
@@ -469,12 +467,11 @@ mod tests {
         let name = path.file_name().unwrap().to_string_lossy();
         assert!(name.starts_with("pre-import-"), "prefix in name: {name}");
 
-        // The copy is a valid, complete SQLite DB carrying the seed data.
         let restored = Connection::open(path).expect("open snapshot");
-        let phases: i64 = restored
-            .query_row("SELECT COUNT(*) FROM phases", [], |r| r.get(0))
-            .expect("count phases in snapshot");
-        assert_eq!(phases, 9, "snapshot must carry committed seed rows");
+        assert_eq!(
+            crate::settings::global_hotkey(&restored).unwrap(),
+            "Alt+Space"
+        );
     }
 
     #[test]
@@ -654,7 +651,7 @@ mod tests {
         let tmp = tempfile::tempdir().expect("tempdir");
         let (db_path, conn) = migrated(tmp.path());
         let backups = backups_dir_for(&db_path);
-        clear(&backups);
+        std::fs::create_dir_all(&backups).unwrap();
         let long_ago = SystemTime::now() - Duration::from_secs(2 * 3600);
 
         let abandoned = backups.join(".daily-100-4242.tmp");

@@ -15,22 +15,16 @@
     "format": "prettier --write .",
     "bench:cold-start": "node bench/cold-start.bench.mjs",
     "bench:hotkey-wake": "node bench/hotkey-wake.bench.mjs",
-    "org:catalog": "node scripts/org-catalog/cli.ts",
-    "org:dev": "tauri dev --config src-tauri/tauri.org.conf.json",
-    "org:build": "tauri build --config src-tauri/tauri.org.conf.json"
+    "org:catalog": "node scripts/org-catalog/cli.ts"
   },
   "dependencies": {
-    "@dnd-kit/helpers": "0.4.0",
-    "@dnd-kit/react": "0.4.0",
     "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-process": "^2",
     "@tauri-apps/plugin-updater": "^2",
     "lucide-react": "0.460.0",
     "react": "^19.1.0",
     "react-aria-components": "1.23.0",
     "react-dom": "^19.1.0",
-    "react-resizable-panels": "^4.11.2",
     "zustand": "^5.0.13"
   },
   "devDependencies": {

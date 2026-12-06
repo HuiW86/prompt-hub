@@ -4,7 +4,7 @@ members = ["crates/repo-core", "crates/repo-write", "crates/prompt-hub-mcp"]
 [package]
 name = "prompt-hub"
 version = "0.3.1"
-description = "Manual-transmission desktop dashboard for prompt assets and human-AI alignment"
+description = "Local organization library and prompt HUD"
 authors = ["omar saleem <omarsaleem1232020@gmail.com>"]
 edition = "2021"
 
@@ -21,12 +21,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri-plugin-opener = "2"
-# Shared Tauri-free data layer (read + draft). See crates/repo-core.
 repo-core = { path = "crates/repo-core" }
-# Write/promote layer (AssetRepo + cross-table promote). Only the prompt-hub bin
-# depends on this — the MCP server is deliberately denied it (write-isolation,
-# plan §3.3). Drives the promote_draft IPC.
 repo-write = { path = "crates/repo-write" }
 # macos-private-api: required for transparent always-on-top window (ADR-008)
 tauri = { version = "2", features = ["macos-private-api"] }
@@ -36,13 +31,6 @@ tauri-plugin-global-shortcut = "2"
 # process is required by relaunch() after install (plugins-workspace #2273).
 tauri-plugin-updater = "2.10"
 tauri-plugin-process = "2"
-# Native save/open file dialogs for data export/import (PRD §7.5). The frontend
-# picks a path with this; Rust does the actual file read/write in commands.rs.
-tauri-plugin-dialog = "2"
-# Used directly by lib.rs fail_startup; see the comment there for why the
-# plugin is bypassed on that one path. Same version and feature set the plugin
-# already resolves to (default-features off: no xdg-portal/ashpd/async-std),
-# so this adds no new compiled code.
 rfd = { version = "0.16", default-features = false, features = ["common-controls-v6"] }
 serde = { version = "1", features = ["derive"] }
 # generate_context! embeds the updater pubkey via serde_json once
@@ -50,20 +38,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Data layer (ADR-003) — Connection type held in AppState
 rusqlite = { version = "0.32", features = ["bundled"] }
-thiserror = "2"
-# Already pulled in transitively by Tauri 2; declared explicitly so we can
-# use tokio::time::sleep inside tauri::async_runtime::spawn (P1-1 cancelable
-# 200ms hide). `time` feature is the only thing we need.
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time"], optional = true }
 # On-disk logging (HANDOFF 21.3). The Rust side only: no JS plugin binding is
 # registered, so nothing in the renderer can write to or read the log file.
 tauri-plugin-log = "2"
 # The facade the whole workspace logs through; the plugin is the sink.
 log = "0.4"
-# Wake session stamps (ADR-029). Already compiled as a repo-core dependency, so
-# declaring it here adds no build cost — only the ability to format one RFC 3339
-# timestamp per wake without inventing a second time representation.
-chrono = "0.4"
+[target.'cfg(target_os = "linux")'.dependencies]
+rfd = { version = "0.16", default-features = false, features = ["gtk3"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Used to set NSWindowCollectionBehavior so the overlay joins all Spaces
@@ -74,11 +56,8 @@ chrono = "0.4"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 
-[dev-dependencies]
-tempfile = "3"
-
 [features]
 # Opt-in wake-latency instrumentation. Enable with `cargo build --features bench`.
 # When set, lib.rs auto-cycles show()+focus()+hide() and emits JSON-line samples
 # to stdout instead of waiting for ⌥Space. See bench/hotkey-wake.bench.mjs.
-bench = []
+bench = ["dep:tokio"]

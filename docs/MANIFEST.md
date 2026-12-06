@@ -222,10 +222,9 @@ related:
 |---|---|---|
 | `.github/workflows/ci.yml` | 测试 CI——push main + 全部 PR，macos-14，frontend job（lint / prettier --check / test / build）+ rust job（fmt / clippy -D warnings / cargo test --workspace），action 全 pin commit SHA | active（2026-07-01 P2-1 新增）|
 | `.github/workflows/release.yml` | 发布出包——tag 触发 two-job 隔离，双架构 + minisign 签名 + latest.json（ADR-017） | active（2026-06-19）|
-| `src/styles/token-gate.test.ts` | CSS token 纪律 gate——组件 CSS 禁裸 px/hex/ms + 禁 `var(--layer)` 作文字色（P0-1 新规则） | active |
-| `src/components/__tests__/b2-separation.test.ts` | B2 源码级 gate——任务层 4 组件零 alignment 引用 + DraftInbox scoped 断言（取代已删 composition-b2-separation.test.ts） | active（2026-07-01 P2-2 新增）|
-| `src/ipc/ipc-contract.test.ts` | IPC 三方契约 gate——commands.rs ↔ generate_handler ↔ ipc/index.ts 46 命令双向等价 + 防空转守卫 | active（2026-07-01 P2-3 新增）|
-| `src/ipc/soft-delete-gate.test.ts` | **第七道**源码级 gate（ADR-028 子决策 2）——读 Rust 源码断言凡 SELECT 资产表必带 `deleted_at IS NULL`，豁免须写行内 marker 并在清单里登记；它是选「原地软删除」而非搬行的**前提**，没有它这条路会退化成外部调研反复警告的坑。自列四条盲区，其中**动态表名对它完全不可见** | active（2026-09-03 ADR-028 P0 新增）|
+| `src/styles/token-gate.test.ts` | CSS token 守门，检查组件 CSS 的尺寸、颜色和动画时长 | active |
+| `src/org/ipc-contract.test.ts` | 组织端 Rust 命令、Tauri 注册表与前端调用契约 | active |
+| B2 分离、软删除、密度、主题一致性 | 0.3.1 的旧产品守门 | M3⑤ 退役 |
 
 ---
 
