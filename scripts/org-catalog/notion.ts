@@ -7,6 +7,7 @@ import {
 import {
   catalogFields,
   catalogLibraries,
+  localIdField,
   schemaVersion,
 } from "../../src/org/catalog-contract.ts";
 
@@ -35,10 +36,13 @@ export async function readNotionSnapshot(env: NodeJS.ProcessEnv) {
       const pages = await collectPaginatedAPI(notion.dataSources.query, {
         data_source_id: dataSource.id,
       });
+      const names = Object.keys(catalogFields[library]);
+      if (library === "prompts" && dataSource.properties[localIdField])
+        names.push(localIdField);
       for (const page of pages) {
         if (!isFullPage(page))
           throw Error("data source returned a partial page");
-        for (const name of Object.keys(catalogFields[library])) {
+        for (const name of names) {
           const field = page.properties[name];
           if (!field) continue;
           if (

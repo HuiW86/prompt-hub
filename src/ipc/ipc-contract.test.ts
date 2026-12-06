@@ -122,7 +122,8 @@ const invoked = new Set(
 // a skill is maintained in the index file, not in the app.
 // ADR-035: catalog read/import, resource usage/open, and legacy index ownership.
 // M3 organization interface: local catalog, library navigation and the AppKit accent.
-const EXPECTED_COMMAND_COUNT = 85;
+// M3 usage migration: read local history and append new usage events.
+const EXPECTED_COMMAND_COUNT = 87;
 
 describe("IPC contract — commands.rs / lib.rs / ipc/index.ts stay in sync", () => {
   it("exposes exactly the expected number of commands", () => {

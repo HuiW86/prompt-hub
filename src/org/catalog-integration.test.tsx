@@ -26,6 +26,8 @@ describe("organization UI with the generated Notion catalog", () => {
   let rows: unknown[];
   const copy = vi.fn(async () => {});
   const fullBody = "  根据【需求规格】输出：\n1. 约束\n2. 验收依据\n";
+  const promptId = "c18dde0846e149479d8ae42ac3512774";
+  let newCopies = 0;
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), "org-ui-"));
@@ -41,13 +43,49 @@ describe("organization UI with the generated Notion catalog", () => {
   afterAll(() => rm(root, { recursive: true, force: true }));
   beforeEach(() => {
     vi.clearAllMocks();
+    newCopies = 0;
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText: copy },
     });
-    vi.mocked(invoke).mockImplementation(async (command) =>
-      command === "org_catalog" ? { revision: "fixture", rows } : undefined,
-    );
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "org_catalog") return { revision: "fixture", rows };
+      if (command === "org_record_usage" && "input" in (args ?? {})) {
+        const input = (args as { input: { type: string } }).input;
+        if (input.type === "copy") newCopies++;
+      }
+      if (command === "org_usage_report") {
+        return {
+          migrated: 80,
+          malformed: 3,
+          withoutTarget: 1,
+          searchMisses: 0,
+          groups: [
+            {
+              legacy: true,
+              targetKind: "macro",
+              targetId: "59f57f8b-9ec2-4c2b-8522-fe022835827f",
+              count: 73,
+              lastUsedAt: "2026-10-08T14:00:05Z",
+            },
+            {
+              legacy: true,
+              targetKind: "phrase",
+              targetId: "removed-phrase",
+              count: 3,
+              lastUsedAt: "2026-10-08T06:00:00Z",
+            },
+            {
+              legacy: false,
+              targetKind: "prompts",
+              targetId: promptId,
+              count: newCopies,
+              lastUsedAt: "2026-11-30T09:00:00Z",
+            },
+          ].filter((group) => group.count > 0),
+        };
+      }
+    });
   });
   afterEach(() => Reflect.deleteProperty(navigator, "clipboard"));
 
@@ -55,6 +93,9 @@ describe("organization UI with the generated Notion catalog", () => {
     render(<Hud />);
     const field = screen.getByLabelText("搜索组织目录");
     await screen.findByRole("option", { name: /交接方案/ });
+    await waitFor(() =>
+      expect(screen.getAllByRole("option")[0]).toHaveTextContent("交接方案"),
+    );
     fireEvent.change(field, { target: { value: "产品经理 交接" } });
     expect(screen.getByRole("option", { name: /交接方案/ })).toBeVisible();
     expect(screen.queryByRole("option", { name: /记录会议决定/ })).toBeNull();
@@ -62,7 +103,10 @@ describe("organization UI with the generated Notion catalog", () => {
     expect(screen.getByRole("option", { name: /交接方案/ })).toBeVisible();
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(copy).toHaveBeenCalledWith(fullBody));
-    expect(invoke).toHaveBeenCalledWith("hide_window");
+    expect(invoke).toHaveBeenCalledWith("org_record_usage", {
+      input: { type: "copy", targetId: promptId, targetKind: "prompts" },
+    });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("hide_window"));
   });
 
   it("finds the prompt by role in the library and copies its complete text", async () => {
@@ -71,8 +115,29 @@ describe("organization UI with the generated Notion catalog", () => {
     fireEvent.change(field, { target: { value: "架构师 交接" } });
     const result = await screen.findByRole("button", { name: /交接方案/ });
     fireEvent.click(result);
+    expect(await screen.findByText("已使用 73 次")).toBeVisible();
+    expect(
+      screen.getByText(/已迁移 80 条使用记录.*旧结构 7 条.*异常数据 3 条/),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "复制" }));
     await waitFor(() => expect(copy).toHaveBeenCalledWith(fullBody));
     expect(await screen.findByText("已复制")).toBeVisible();
+    expect(await screen.findByText("已使用 74 次")).toBeVisible();
+  });
+
+  it("records a search miss only when the user submits a query without a match", async () => {
+    render(<Library />);
+    const field = screen.getByRole("textbox", { name: "搜索资料库" });
+    await screen.findByText(/已迁移 80 条/);
+    fireEvent.change(field, { target: { value: "回滚复盘" } });
+    expect(invoke).not.toHaveBeenCalledWith(
+      "org_record_usage",
+      expect.anything(),
+    );
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(invoke).toHaveBeenCalledWith("org_record_usage", {
+      input: { type: "search_miss", query: "回滚复盘" },
+    });
+    expect(copy).not.toHaveBeenCalled();
   });
 });

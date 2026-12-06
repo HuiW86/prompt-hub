@@ -44,6 +44,7 @@
         "名称": { "id": "title", "type": "title", "title": {} },
         "正文": { "id": "Body", "type": "rich_text", "rich_text": {} },
         "什么时候用": { "id": "When", "type": "rich_text", "rich_text": {} },
+        "本地 ID": { "id": "Old", "type": "rich_text", "rich_text": {} },
         "环节": {
           "id": "PDCA",
           "type": "select",
@@ -84,6 +85,12 @@
                 { "plain_text": "给需求规格，产出可执行的方案交接清单。" }
               ]
             },
+            "本地 ID": {
+              "type": "rich_text",
+              "rich_text": [
+                { "plain_text": "59f57f8b-9ec2-4c2b-8522-fe022835827f" }
+              ]
+            },
             "环节": {
               "type": "select",
               "select": { "id": "plan", "name": "规划" }
@@ -114,6 +121,7 @@
               "rich_text": [{ "plain_text": "逐条记录决定和责任人。" }]
             },
             "什么时候用": { "type": "rich_text", "rich_text": [] },
+            "本地 ID": { "type": "rich_text", "rich_text": [] },
             "环节": { "type": "select", "select": null },
             "角色": { "type": "relation", "has_more": false, "relation": [] }
           }

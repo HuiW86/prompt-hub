@@ -13,6 +13,7 @@ export type Kind = keyof typeof labels;
 export type Entry = {
   id: string;
   title: string;
+  localId: string;
   kind: Kind;
   body: string;
   summary: string;
@@ -58,6 +59,7 @@ export function parseCatalog(data: unknown): Entry[] {
     const entry: Entry = {
       id: row.id,
       title: fields.title,
+      localId: field("localId"),
       kind: row.kind,
       summary: field("summary"),
       body: field("body"),
