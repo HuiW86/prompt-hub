@@ -24,6 +24,7 @@ import {
   type Kind,
 } from "./catalog";
 import { useCatalog } from "./useCatalog";
+import { useUsage } from "./useUsage";
 const marks: Record<string, string> = {
   R: "主责",
   A: "批准",
@@ -132,6 +133,14 @@ function Matrix({
 }
 export function Library() {
   const { entries, ready, error, reload } = useCatalog();
+  const {
+    counts,
+    report,
+    unmapped,
+    error: usageError,
+    reload: reloadUsage,
+    record,
+  } = useUsage(entries);
   const [view, setView] = useState<"matrix" | Kind>("matrix"),
     [id, setId] = useState(""),
     [query, setQuery] = useState(""),
@@ -161,17 +170,28 @@ export function Library() {
       setView("matrix");
       setNotice("");
       void reload();
+      void reloadUsage();
     });
     return () => {
       void subscription.then((f) => f());
     };
-  }, [reload]);
-  async function copy(body: string) {
+  }, [reload, reloadUsage]);
+  async function copy(entry: Entry) {
     try {
-      await navigator.clipboard.writeText(body);
-      setNotice("已复制");
+      await navigator.clipboard.writeText(entry.body);
     } catch {
       setNotice("复制失败，请重试");
+      return;
+    }
+    try {
+      await record({
+        type: "copy",
+        targetId: entry.id,
+        targetKind: entry.kind,
+      });
+      setNotice("已复制");
+    } catch {
+      setNotice("已复制，使用记录保存失败。");
     }
   }
   const searching = !!query.trim(),
@@ -196,7 +216,7 @@ export function Library() {
           !window.getSelection()?.toString()
         ) {
           e.preventDefault();
-          void copy(selected.body);
+          void copy(selected);
         }
       }}
     >
@@ -241,12 +261,42 @@ export function Library() {
             onChange={(e) => {
               setQuery(e.target.value);
               setId("");
+              setNotice("");
+            }}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                !e.repeat &&
+                !e.nativeEvent.isComposing &&
+                e.nativeEvent.keyCode !== 229 &&
+                searching &&
+                !rows.length &&
+                ready &&
+                !error
+              )
+                void record({ type: "search_miss", query }).catch(() =>
+                  setNotice("搜索记录保存失败。"),
+                );
             }}
           />
         </header>
         {error && (
           <p role="alert">
             {error} <button onClick={() => void reload()}>重试</button>
+          </p>
+        )}
+        {usageError && (
+          <p role="alert">
+            {usageError}{" "}
+            <button onClick={() => void reloadUsage()}>重试</button>
+          </p>
+        )}
+        {ready && !error && report && report.migrated > 0 && (
+          <p>
+            已迁移 {report.migrated} 条使用记录
+            {unmapped + report.malformed > 0 &&
+              ` · 旧结构 ${unmapped + report.malformed} 条`}
+            {report.malformed > 0 && `（含异常数据 ${report.malformed} 条）`}
           </p>
         )}
         <div className="panes">
@@ -284,11 +334,14 @@ export function Library() {
               <small>{labels[selected.kind]}</small>
               <h1>{selected.title}</h1>
               <p>{selected.summary}</p>
+              {counts.has(selected.id) && (
+                <p>已使用 {counts.get(selected.id)?.count} 次</p>
+              )}
               {selected.body && (
                 <>
                   <h2>{selected.kind === "roles" ? "系统提示词" : "正文"}</h2>
                   <pre>{selected.body}</pre>
-                  <button onClick={() => void copy(selected.body)}>
+                  <button onClick={() => void copy(selected)}>
                     <Copy />
                     复制
                   </button>
@@ -354,10 +407,10 @@ export function Library() {
                       {r.title}
                     </button>
                   ))}
-              <p role="status">{notice}</p>
             </article>
           )}
         </div>
+        {notice && <p role="status">{notice}</p>}
         {ready && !entries.length && !error && (
           <p className="empty">
             <FolderOpen />

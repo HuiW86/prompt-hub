@@ -12,6 +12,7 @@ import {
   catalogFields,
   catalogLibraries,
   catalogRow,
+  localIdField,
   record,
   schemaVersion,
   validatePromptRoles,
@@ -76,6 +77,8 @@ export function generateCatalog(snapshot: unknown): CatalogRows {
     )
       throw Error(`${library}: missing data source, schema or pages`);
     const fields = Object.entries(catalogFields[library]);
+    if (library === "prompts" && schema[localIdField] !== undefined)
+      fields.push([localIdField, "rich_text"]);
     for (const [name, type] of fields) {
       const field = record(schema[name]);
       if (field?.type !== type)

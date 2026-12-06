@@ -453,6 +453,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             org::org_catalog,
+            org::org_usage_report,
+            org::org_record_usage,
             org::open_org_library,
             org::system_accent,
             commands::list_websites,

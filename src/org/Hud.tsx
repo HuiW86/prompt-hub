@@ -11,6 +11,7 @@ import { Search, LibraryBig, CornerDownLeft, Command } from "lucide-react";
 import { type Entry, labels, searchCatalog } from "./catalog";
 import { openLibrary, hideHud } from "./ipc";
 import { useCatalog } from "./useCatalog";
+import { useUsage } from "./useUsage";
 const historyKey = "org-recent-copies";
 function recentIds(): string[] {
   try {
@@ -24,36 +25,44 @@ function recentIds(): string[] {
 }
 export function Hud() {
   const { entries, ready, error, reload } = useCatalog();
+  const {
+    counts,
+    error: usageError,
+    reload: reloadUsage,
+    record,
+  } = useUsage(entries);
   const [query, setQuery] = useState(""),
     [actions, setActions] = useState(false),
     [notice, setNotice] = useState(""),
     [active, setActive] = useState("");
-  const [recent, setRecent] = useState(recentIds);
+  const [recent] = useState(recentIds);
   const input = useRef<HTMLInputElement>(null),
     composing = useRef(false),
     actionButton = useRef<HTMLButtonElement>(null);
+  const activation = useRef(0);
   const overview = !query.trim();
+  const score = (id: string) =>
+    counts.get(id)?.lastUsedAt ??
+    (recent.includes(id) ? -recent.indexOf(id) : -Infinity);
   const rows = overview
-    ? [...entries].sort(
-        (a, b) =>
-          (recent.includes(b.id) ? recent.length - recent.indexOf(b.id) : 0) -
-          (recent.includes(a.id) ? recent.length - recent.indexOf(a.id) : 0),
-      )
+    ? [...entries].sort((left, right) => score(right.id) - score(left.id))
     : searchCatalog(entries, query);
   const selected = rows.find((row) => row.id === active) ?? rows[0];
   useEffect(() => {
     const subscription = listen("wake", () => {
+      activation.current++;
       setActions(false);
       setQuery("");
       setNotice("");
       setActive("");
       input.current?.focus();
       void reload();
+      void reloadUsage();
     });
     return () => {
       void subscription.then((f) => f());
     };
-  }, [reload]);
+  }, [reload, reloadUsage]);
   useEffect(() => {
     if (actions) actionButton.current?.focus();
     else input.current?.focus();
@@ -77,6 +86,7 @@ export function Hud() {
     return () => observer.disconnect();
   }, [actions, ready]);
   async function activateEntry(row: Entry, stay = false) {
+    const request = ++activation.current;
     try {
       if (
         ["roles", "stages", "gates", "flows", "deliverables"].includes(
@@ -88,21 +98,20 @@ export function Hud() {
         return;
       }
       await navigator.clipboard.writeText(row.body);
-      const next = [row.id, ...recent.filter((id) => id !== row.id)].slice(
-        0,
-        32,
-      );
-      setRecent(next);
-      try {
-        localStorage.setItem(historyKey, JSON.stringify(next));
-      } catch {
-        /* Storage may be unavailable. */
-      }
-      if (!stay) await hideHud();
-      else setNotice("已复制");
     } catch {
-      setNotice("操作失败，请重试");
+      if (request === activation.current) setNotice("操作失败，请重试");
+      return;
     }
+    try {
+      await record({ type: "copy", targetId: row.id, targetKind: row.kind });
+    } catch {
+      if (request === activation.current)
+        setNotice("已复制，使用记录保存失败。");
+      return;
+    }
+    if (request !== activation.current) return;
+    if (stay) setNotice("已复制");
+    else await hideHud().catch(() => setNotice("已复制，无法收起窗口。"));
   }
   return (
     <main
@@ -145,6 +154,10 @@ export function Hud() {
             : rows[0]?.id;
           const row = rows.find((r) => r.id === key);
           if (row && !e.repeat) void activateEntry(row, e.metaKey);
+          if (!rows.length && !overview && ready && !error && !e.repeat)
+            void record({ type: "search_miss", query }).catch(() =>
+              setNotice("搜索记录保存失败。"),
+            );
         }
       }}
     >
@@ -208,6 +221,9 @@ export function Hud() {
               <aside className="preview">
                 <small>{labels[selected.kind]}</small>
                 <h2>{selected.title}</h2>
+                {counts.has(selected.id) && (
+                  <small>已使用 {counts.get(selected.id)?.count} 次</small>
+                )}
                 <p>{selected.summary}</p>
                 <pre>{selected.body}</pre>
               </aside>
@@ -229,8 +245,11 @@ export function Hud() {
         </section>
       )}
       <footer>
-        <span role="status">{notice || error}</span>
+        <span role="status">{notice || error || usageError}</span>
         {error && <button onClick={() => void reload()}>重新读取</button>}
+        {usageError && (
+          <button onClick={() => void reloadUsage()}>重试读取使用记录</button>
+        )}
         <span>
           <CornerDownLeft />{" "}
           {selected?.body &&

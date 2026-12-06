@@ -1,6 +1,7 @@
 export const schemaVersion = 1;
 export const phases = ["规划", "执行", "检查", "改进"];
 export const promptPhases = [...phases, "标准"];
+export const localIdField = "本地 ID";
 export const catalogFields = {
   roles: { 名称: "title", 系统提示词: "rich_text" },
   prompts: {
@@ -55,6 +56,9 @@ export function catalogRow(library: CatalogLibrary, value: unknown) {
   }
   const body = string("正文", true);
   const summary = string("什么时候用");
+  const localId = properties?.[localIdField];
+  if (localId !== undefined && typeof localId !== "string")
+    throw Error(`${context}: invalid field ${localIdField}`);
   const phase = field("环节");
   if (
     phase !== null &&
@@ -77,6 +81,7 @@ export function catalogRow(library: CatalogLibrary, value: unknown) {
     summary,
     phase: phase ?? "",
     roleIds: roleIds as string[],
+    localId: typeof localId === "string" ? localId.trim() : "",
   };
 }
 

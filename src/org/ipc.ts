@@ -1,5 +1,28 @@
 import { invoke } from "@tauri-apps/api/core";
-import { parseCatalog } from "./catalog";
+import { parseCatalog, type Kind } from "./catalog";
+
+type UsageInput =
+  | { type: "copy"; targetKind: Kind; targetId: string }
+  | { type: "search_miss"; query: string };
+
+export type UsageReport = {
+  migrated: number;
+  malformed: number;
+  withoutTarget: number;
+  searchMisses: number;
+  groups: {
+    legacy: boolean;
+    targetKind: string;
+    targetId: string;
+    count: number;
+    lastUsedAt: string;
+  }[];
+};
+
+export const readUsage = () => invoke<UsageReport>("org_usage_report");
+export const recordUsage = (input: UsageInput) =>
+  invoke<void>("org_record_usage", { input });
+
 export async function readCatalog(knownRevision: string | null) {
   const response = await invoke<{
     revision: string | null;

@@ -1,4 +1,6 @@
 // Read the local checkout. The webview cannot supply a filesystem path.
+use crate::commands::AppState;
+use repo_write::org_usage::{self, UsageInput, UsageReport, UsageSurface};
 use std::fs::File;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -60,6 +62,37 @@ pub async fn org_catalog(
     tauri::async_runtime::spawn_blocking(move || read_catalog(&root, known_revision.as_deref()))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn org_usage_report(app: AppHandle) -> Result<UsageReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut conn = state.conn.lock().map_err(|error| error.to_string())?;
+        org_usage::migrate_and_read(&mut conn).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn org_record_usage(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    input: UsageInput,
+) -> Result<(), String> {
+    let surface = match window.label() {
+        "main" => UsageSurface::Hud,
+        "library" => UsageSurface::Library,
+        _ => return Err("Unknown organization usage surface".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut conn = state.conn.lock().map_err(|error| error.to_string())?;
+        org_usage::record(&mut conn, surface, input).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn read_catalog(root: &Path, known_revision: Option<&str>) -> Result<Option<Catalog>, String> {
