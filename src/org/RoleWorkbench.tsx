@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { ArrowLeft } from "lucide-react";
 import { labels, phases, type Entry, type Kind } from "./catalog";
 import { EntryRow, NotionButton, Reader } from "./Entry";
 import { metaLine } from "./kinds";
+import { useHoverIntent } from "./useHoverIntent";
 
 const marks: Record<string, string> = {
   R: "主责",
@@ -14,9 +15,6 @@ const unphased = "未分环节";
 const systemPrompt = "系统提示词";
 const filters = ["全部", ...phases, "标准", unphased];
 const groups: Kind[] = ["skills", "deliverables", "resources", "standards"];
-/** The pointer must rest this long before the preview follows it, so a
- *  sweep across the list does not flicker the reader. */
-const hoverDelay = 90;
 const noRoles = new Map<string, string>();
 
 /**
@@ -33,6 +31,7 @@ export function RoleWorkbench({
   copiedId,
   copy,
   openNotion,
+  onPreview,
 }: {
   role: Entry;
   entries: Entry[];
@@ -42,6 +41,7 @@ export function RoleWorkbench({
   copiedId: string;
   copy: (entry: Entry) => void;
   openNotion: (entry: Entry) => void;
+  onPreview: (entry: Entry | undefined) => void;
 }) {
   const linked = entries.filter((e) => e.roleIds.includes(role.id));
   const prompts = linked.filter((e) => e.kind === "prompts");
@@ -63,12 +63,11 @@ export function RoleWorkbench({
     previewId === role.id
       ? role
       : (linked.find((e) => e.id === previewId) ?? first);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const hover = (id: string) => (inside: boolean) => {
-    clearTimeout(timer.current);
-    if (inside) timer.current = setTimeout(() => setPreviewId(id), hoverDelay);
-  };
+  const hover = useHoverIntent(setPreviewId);
+  // ⌘C in the library copies whatever the reader shows.
+  useEffect(() => {
+    onPreview(previewed);
+  }, [onPreview, previewed]);
 
   const row = (
     entry: Entry,

@@ -18,6 +18,7 @@ import { EntryRow, Reader } from "./Entry";
 import { metaLine } from "./kinds";
 import { openInNotion } from "./ipc";
 import { RoleWorkbench } from "./RoleWorkbench";
+import { useHoverIntent } from "./useHoverIntent";
 
 const marks: Record<string, string> = {
   R: "主责",
@@ -26,6 +27,8 @@ const marks: Record<string, string> = {
   I: "知会",
 };
 const kinds = Object.entries(labels) as [Kind, string][];
+/** How long a transient notice or a copied ✓ stays up. */
+const noticeTime = 2400;
 
 /** Stages × roles RACI grid; a flow template dims the stages it skips. */
 function Matrix({
@@ -59,19 +62,18 @@ function Matrix({
       }}
     >
       {flows.length > 0 && (
-        <select
-          className="select"
-          aria-label="流程模板"
-          value={flow}
-          onChange={(e) => setFlow(e.target.value)}
-        >
-          <option value="">全部阶段</option>
-          {flows.map((f) => (
-            <option key={f.id} value={f.id}>
+        <div className="filters" role="group" aria-label="流程模板">
+          {[{ id: "", title: "全部" }, ...flows].map((f) => (
+            <button
+              key={f.id}
+              className="filter"
+              aria-pressed={flow === f.id}
+              onClick={() => setFlow(f.id)}
+            >
               {f.title}
-            </option>
+            </button>
           ))}
-        </select>
+        </div>
       )}
       <Table
         className="matrix-table"
@@ -140,22 +142,30 @@ export function Library() {
     [view, setView] = useState<"matrix" | Kind>("matrix"),
     [id, setId] = useState(""),
     [query, setQuery] = useState(""),
-    [notice, setNotice] = useState(""),
-    [lastCopied, setLastCopied] = useState("");
+    // Fresh objects, so a repeated message restarts its timer.
+    [notice, setNotice] = useState<{ text: string } | null>(null),
+    [copied, setCopied] = useState<{ id: string } | null>(null);
+  const flash = (text: string) => setNotice({ text });
   const origin = useRef<HTMLElement | null>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const previewed = useRef<Entry | undefined>(undefined);
   const backButton = useRef<HTMLButtonElement>(null);
 
-  const selected = entries.find((e) => e.id === id);
   const searching = !!query.trim();
   const listLayout = searching || view !== "matrix";
-  const workbench = selected?.kind === "roles";
   const rows = searching
     ? searchCatalog(entries, query)
     : entries.filter((e) => e.kind === view);
+  // A non-empty list always shows something: the first row until one is
+  // chosen (Apple Notes).
+  const selected =
+    entries.find((e) => e.id === id) ?? (listLayout ? rows[0] : undefined);
+  const workbench = selected?.kind === "roles";
   const roleNames = new Map(
     entries.filter((e) => e.kind === "roles").map((r) => [r.id, r.title]),
   );
-  const copiedId = notice === "已复制" ? lastCopied : "";
+  const copiedId = copied?.id ?? "";
+  const hover = useHoverIntent(setId);
 
   // Opening from the matrix replaces it, so focus follows to the way back.
   // In a list, focus stays on the row so arrow keys keep browsing.
@@ -163,10 +173,15 @@ export function Library() {
     if (id && !listLayout) backButton.current?.focus();
   }, [id, listLayout]);
   useEffect(() => {
-    if (notice !== "已复制") return;
-    const timer = setTimeout(() => setNotice(""), 2400);
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), noticeTime);
     return () => clearTimeout(timer);
   }, [notice]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(null), noticeTime);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const { reload: reloadUsage } = usage;
   useEffect(() => {
     const subscription = listen<string | null>("org-open", ({ payload }) => {
@@ -174,7 +189,7 @@ export function Library() {
       setId(payload ?? "");
       setView("matrix");
       setPreferences(false);
-      setNotice("");
+      setNotice(null);
       void reload();
       void reloadUsage();
     });
@@ -187,7 +202,6 @@ export function Library() {
     if (key === id) return;
     origin.current = document.activeElement as HTMLElement;
     setId(key);
-    setNotice("");
   }
   function back() {
     setId("");
@@ -203,24 +217,24 @@ export function Library() {
     try {
       await navigator.clipboard.writeText(entry.body);
     } catch {
-      setNotice("复制失败，请重试");
+      flash("复制失败，请重试");
       return;
     }
+    setCopied({ id: entry.id });
     try {
       await record({
         type: "copy",
         targetId: entry.id,
         targetKind: entry.kind,
       });
-      setNotice("已复制");
-      setLastCopied(entry.id);
+      flash("已复制");
     } catch {
-      setNotice("已复制，使用记录保存失败。");
+      flash("已复制，使用记录保存失败。");
     }
   }
   async function openNotion(entry: Entry) {
     await openInNotion(entry.url).catch(() =>
-      setNotice("无法在 Notion 打开，请重试"),
+      flash("无法在 Notion 打开，请重试"),
     );
   }
   const current = (key: "matrix" | Kind) =>
@@ -236,15 +250,24 @@ export function Library() {
           else if (id) back();
           else setQuery("");
         }
+        if (!e.metaKey) return;
+        const key = e.key.toLowerCase();
+        if (key === "f" || key === "k") {
+          e.preventDefault();
+          setPreferences(false);
+          search.current?.focus();
+          search.current?.select();
+        }
+        // ⌘C copies what the reader shows, unless text is selected.
+        const target = workbench ? previewed.current : selected;
         if (
-          e.metaKey &&
-          e.key.toLowerCase() === "c" &&
-          workbench &&
-          selected.body &&
+          key === "c" &&
+          target?.body &&
+          !(e.target instanceof HTMLInputElement) &&
           !window.getSelection()?.toString()
         ) {
           e.preventDefault();
-          void copy(selected);
+          void copy(target);
         }
       }}
     >
@@ -285,27 +308,29 @@ export function Library() {
           <label className="search-field">
             <Search aria-hidden="true" />
             <input
+              ref={search}
               aria-label="搜索资料库"
               placeholder="搜索"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setId("");
-                setNotice("");
               }}
               onKeyDown={(e) => {
-                if (
-                  e.key === "Enter" &&
-                  !e.repeat &&
-                  !e.nativeEvent.isComposing &&
-                  e.nativeEvent.keyCode !== 229 &&
-                  searching &&
-                  !rows.length &&
-                  ready &&
-                  !error
-                )
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
+                  return;
+                if (e.key === "ArrowDown" && listLayout && rows.length) {
+                  e.preventDefault();
+                  document
+                    .querySelector<HTMLElement>(".collection .row-main")
+                    ?.focus();
+                }
+                if (e.key !== "Enter" || e.repeat || !searching) return;
+                const first = rows.find((r) => r.body);
+                if (first) void copy(first);
+                else if (!rows.length && ready && !error)
                   void record({ type: "search_miss", query }).catch(() =>
-                    setNotice("搜索记录保存失败。"),
+                    flash("搜索记录保存失败。"),
                   );
               }}
             />
@@ -360,10 +385,11 @@ export function Library() {
                     sub={[searching && labels[r.kind], r.summary]
                       .filter(Boolean)
                       .join(" · ")}
-                    active={r.id === id}
+                    active={r.id === selected?.id}
                     copied={copiedId === r.id}
                     select={() => open(r.id)}
                     copy={() => void copy(r)}
+                    hover={r.kind === "roles" ? undefined : hover(r.id)}
                   />
                 ))}
               </ul>
@@ -384,6 +410,9 @@ export function Library() {
               copiedId={copiedId}
               copy={(entry) => void copy(entry)}
               openNotion={(entry) => void openNotion(entry)}
+              onPreview={(entry) => {
+                previewed.current = entry;
+              }}
             />
           ) : (
             selected && (
@@ -405,7 +434,7 @@ export function Library() {
                 {selected.kind === "stages" && (
                   <nav className="links">
                     {entries
-                      .filter((e) => e.stageId === id)
+                      .filter((e) => e.stageId === selected.id)
                       .map((e) => (
                         <button key={e.id} onClick={() => open(e.id)}>
                           {e.title}
@@ -419,7 +448,7 @@ export function Library() {
         </div>
         {notice && (
           <p role="status" className="toast">
-            {notice}
+            {notice.text}
           </p>
         )}
         {ready && !entries.length && !error && (
