@@ -24,7 +24,7 @@ export function Preferences({
     let current = true;
     void readHotkey().then(
       (hotkey) => {
-        if (!current) return;
+        if (!current || !hotkey) return;
         setAccelerator(hotkey.accelerator);
         setRegistered(hotkey.registered);
         setHotkeyError("");
