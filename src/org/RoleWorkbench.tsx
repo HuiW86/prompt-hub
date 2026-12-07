@@ -43,12 +43,14 @@ function AssetCard({
   const count = counts.get(entry.id)?.count;
   const copied = copiedId === entry.id;
   const bodyId = `asset-body-${entry.id}`;
+  const hasNotion = isNotionUrl(entry.url);
   return (
     <article className="asset" aria-label={entry.title}>
       <button
         className="asset-title"
         aria-expanded={entry.body ? expanded : undefined}
         aria-controls={entry.body ? bodyId : undefined}
+        title={entry.body ? (expanded ? "收起正文" : "展开正文") : undefined}
         disabled={!entry.body}
         onClick={() => setExpanded((value) => !value)}
       >
@@ -67,33 +69,35 @@ function AssetCard({
       )}
       {entry.summary && <p className="asset-summary">{entry.summary}</p>}
       {expanded && <pre id={bodyId}>{entry.body}</pre>}
-      <div className="asset-actions">
-        {entry.body && (
-          <button
-            className="btn"
-            data-done={copied || undefined}
-            aria-label={`复制「${entry.title}」`}
-            onClick={() => copy(entry)}
-          >
-            {copied ? (
-              <Check aria-hidden="true" />
-            ) : (
-              <Copy aria-hidden="true" />
-            )}
-            {copied ? "已复制" : "复制"}
-          </button>
-        )}
-        {isNotionUrl(entry.url) && (
-          <button
-            className="icon-btn"
-            title="在 Notion 打开"
-            aria-label={`在 Notion 打开「${entry.title}」`}
-            onClick={() => openNotion(entry)}
-          >
-            <ExternalLink aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      {(entry.body || hasNotion) && (
+        <div className="asset-actions">
+          {entry.body && (
+            <button
+              className="btn"
+              data-done={copied || undefined}
+              aria-label={`复制「${entry.title}」`}
+              onClick={() => copy(entry)}
+            >
+              {copied ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <Copy aria-hidden="true" />
+              )}
+              {copied ? "已复制" : "复制"}
+            </button>
+          )}
+          {hasNotion && (
+            <button
+              className="icon-btn"
+              title="在 Notion 打开"
+              aria-label={`在 Notion 打开「${entry.title}」`}
+              onClick={() => openNotion(entry)}
+            >
+              <ExternalLink aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -165,12 +169,18 @@ export function RoleWorkbench({
   );
   const copied = actions.copiedId === role.id;
   const collapsible = longBody(role.body);
+  const systemPromptId = `system-prompt-${role.id}`;
   return (
     <article className="detail workbench" aria-label={`${role.title} 工作台`}>
       <header className="detail-head workbench-head">
         <div className="detail-bar">
           {backLabel ? (
-            <button ref={backRef} className="btn btn-quiet" onClick={back}>
+            <button
+              ref={backRef}
+              className="btn btn-quiet"
+              title={`${backLabel} (Esc)`}
+              onClick={back}
+            >
               <ArrowLeft aria-hidden="true" />
               {backLabel}
             </button>
@@ -181,7 +191,8 @@ export function RoleWorkbench({
             <button
               ref={backRef}
               className="icon-btn"
-              aria-label="返回"
+              title="关闭工作台 (Esc)"
+              aria-label="关闭工作台"
               onClick={back}
             >
               <X aria-hidden="true" />
@@ -200,6 +211,7 @@ export function RoleWorkbench({
               <button
                 className="btn btn-primary"
                 data-done={copied || undefined}
+                title="复制系统提示词 (⌘C)"
                 onClick={() => actions.copy(role)}
               >
                 {copied ? (
@@ -207,7 +219,7 @@ export function RoleWorkbench({
                 ) : (
                   <Copy aria-hidden="true" />
                 )}
-                复制系统提示词
+                {copied ? "已复制系统提示词" : "复制系统提示词"}
               </button>
             ) : (
               <span className="gap-note">待补充系统提示词</span>
@@ -225,18 +237,23 @@ export function RoleWorkbench({
               </li>
             ))
           ) : (
-            <li className="gap-note">流程位置待分工</li>
+            <li className="gap-note">流程位置待补充</li>
           )}
         </ul>
         {role.body && (
           <div className="reading system-prompt">
-            <pre data-clamped={(collapsible && !bodyOpen) || undefined}>
+            <span className="section-label">系统提示词</span>
+            <pre
+              id={systemPromptId}
+              data-clamped={(collapsible && !bodyOpen) || undefined}
+            >
               {role.body}
             </pre>
             {collapsible && (
               <button
                 className="btn btn-quiet"
                 aria-expanded={bodyOpen}
+                aria-controls={systemPromptId}
                 onClick={() => setBodyOpen((value) => !value)}
               >
                 {bodyOpen ? "收起" : "展开全文"}
@@ -271,7 +288,7 @@ export function RoleWorkbench({
             })}
           </div>
           {filter === "全部" && gaps.length > 0 && prompts.length > 0 && (
-            <p className="gap-note">{gaps.join("、")} 环节待补充</p>
+            <p className="gap-note">{gaps.join("、")}环节待补充</p>
           )}
           {shown.length ? (
             <div className="asset-grid">
@@ -285,9 +302,19 @@ export function RoleWorkbench({
               ))}
             </div>
           ) : (
-            <p className="gap-note">
-              {filter === "全部" ? "待补充提示词" : `${filter} 环节待补充`}
-            </p>
+            <div className="gap-note gap-note-row">
+              <span>
+                {filter === "全部" ? "待补充提示词" : `${filter}环节待补充`}
+              </span>
+              {filter !== "全部" && prompts.length > 0 && (
+                <button
+                  className="btn btn-quiet"
+                  onClick={() => setFilter("全部")}
+                >
+                  查看全部
+                </button>
+              )}
+            </div>
           )}
         </section>
         <AssetGroup kind="skills" items={of("skills")} actions={actions} />

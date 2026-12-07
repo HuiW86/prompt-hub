@@ -111,7 +111,11 @@ function Matrix({
               {roles.map((role) => (
                 <Row id={role.id} key={role.id} data-role={role.id}>
                   <Cell>
-                    <button className="cell-link" onClick={() => open(role.id)}>
+                    <button
+                      className="cell-link"
+                      title={`打开「${role.title}」工作台`}
+                      onClick={() => open(role.id)}
+                    >
                       {role.title}
                     </button>
                   </Cell>
@@ -452,7 +456,7 @@ export function Library() {
               key={selected.id}
               role={selected}
               entries={entries}
-              backLabel={listLayout ? null : "组织图"}
+              backLabel={listLayout ? null : "返回组织图"}
               backRef={backButton}
               back={back}
               counts={counts}
@@ -531,7 +535,9 @@ export function Library() {
             rows.length > 0 && (
               <div className="detail-empty">
                 <FileText aria-hidden="true" />
-                选择一个条目查看全文
+                {!searching && view === "roles"
+                  ? "选择一个角色打开工作台"
+                  : "选择一个条目查看全文"}
               </div>
             )
           )}

@@ -582,6 +582,12 @@ kbd {
   color: var(--org-faint);
   font-size: var(--t-13);
 }
+.gap-note-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
 .positions {
   display: grid;
   gap: var(--s-1-5);
@@ -796,7 +802,12 @@ kbd {
   width: var(--org-icon-sm);
   height: var(--org-icon-sm);
   color: var(--org-faint);
-  transition: transform var(--d-fast) var(--ease-out);
+  transition:
+    transform var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
+}
+.asset-title:not(:disabled):hover svg {
+  color: var(--org-ink);
 }
 .asset-title[aria-expanded="true"] svg {
   transform: rotate(180deg);
