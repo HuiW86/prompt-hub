@@ -113,7 +113,7 @@ window.addEventListener("load", async () => {
       );
       setText(search, "架构师 交接");
       await waitFor("role search failed", () =>
-        query(".preview")?.textContent.includes("交接方案"),
+        query(".reader")?.textContent.includes("交接方案"),
       );
       search.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
@@ -129,7 +129,7 @@ window.addEventListener("load", async () => {
       );
       setText(search, "架构师 交接");
       const entry = await waitFor("library search failed", () =>
-        query(".entry"),
+        query(".row-main"),
       );
       entry.click();
       await waitFor("migrated usage missing", () =>
