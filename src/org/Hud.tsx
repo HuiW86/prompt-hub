@@ -8,9 +8,9 @@ import {
   SearchField,
 } from "react-aria-components";
 import { listen } from "@tauri-apps/api/event";
-import { Search, LibraryBig, X } from "lucide-react";
+import { Search, LibraryBig, X, ExternalLink } from "lucide-react";
 import { type Entry, labels, searchCatalog } from "./catalog";
-import { openLibrary, hideHud } from "./ipc";
+import { openLibrary, hideHud, isNotionUrl, openInNotion } from "./ipc";
 import { useCatalog } from "./useCatalog";
 import { useUsage } from "./useUsage";
 import { EntryMeta } from "./EntryMeta";
@@ -258,8 +258,26 @@ export function Hud() {
               void openLibrary(selected?.roleIds[0] || selected?.id || null)
             }
           >
+            <LibraryBig aria-hidden="true" />
             在资料库中查看
           </button>
+          {selected && isNotionUrl(selected.url) && (
+            <button
+              className="link-row"
+              onClick={() => {
+                const request = ++activation.current;
+                void openInNotion(selected.url).then(
+                  () => void hideHud().catch(() => {}),
+                  () => {
+                    if (request === activation.current)
+                      setNotice("无法在 Notion 打开，请重试");
+                  },
+                );
+              }}
+            >
+              <ExternalLink aria-hidden="true" />在 Notion 打开
+            </button>
+          )}
         </section>
       )}
       <footer>

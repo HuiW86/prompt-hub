@@ -89,3 +89,70 @@ pub(crate) fn system_accent() -> Option<[u8; 3]> {
 pub fn hide_window(window: tauri::WebviewWindow) -> Result<(), String> {
     window.hide().map_err(|error| error.to_string())
 }
+
+/// Page links the catalog generator writes for Notion pages. Only these two
+/// origins may be handed to the OS opener (ADR requirements D3: the app links
+/// out to Notion, it never edits).
+const NOTION_ORIGINS: [&str; 2] = ["https://www.notion.so/", "https://app.notion.com/"];
+
+/// Whether `url` is a Notion page link that is safe to pass to the OS opener.
+/// The trailing slash in each origin pins the host, so `www.notion.so.evil.com`
+/// or `www.notion.so@evil.com` cannot pass; whitespace and control characters
+/// are refused so the launcher never sees a second argument or a line break.
+pub(crate) fn is_notion_url(url: &str) -> bool {
+    NOTION_ORIGINS
+        .iter()
+        .any(|origin| url.len() > origin.len() && url.starts_with(origin))
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+}
+
+#[tauri::command]
+pub async fn open_notion_url(url: String) -> Result<(), String> {
+    if !is_notion_url(&url) {
+        return Err("Only Notion page links can be opened".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || open::that(&url))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_notion_url;
+
+    #[test]
+    fn accepts_notion_page_links() {
+        assert!(is_notion_url(
+            "https://www.notion.so/workspace/Page-c18dde0846e149479d8ae42ac3512774"
+        ));
+        assert!(is_notion_url(
+            "https://app.notion.com/p/c18dde0846e149479d8ae42ac3512774"
+        ));
+    }
+
+    #[test]
+    fn rejects_other_schemes_hosts_and_injection() {
+        for url in [
+            "",
+            "https://www.notion.so/",
+            "https://app.notion.com/",
+            "http://www.notion.so/page",
+            "https://notion.so/page",
+            "https://www.notion.so.evil.com/page",
+            "https://www.notion.so@evil.com/page",
+            "https://evil.com/https://www.notion.so/page",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "HTTPS://WWW.NOTION.SO/page",
+            "https://www.notion.so/page --args",
+            "https://www.notion.so/page\nrm",
+            "https://www.notion.so/page\0",
+            "https://www.notion.so/\\evil.com",
+        ] {
+            assert!(!is_notion_url(url), "accepted {url:?}");
+        }
+    }
+}

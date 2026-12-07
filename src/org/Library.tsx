@@ -18,6 +18,7 @@ import {
   Settings,
   FileText,
   SearchX,
+  ExternalLink,
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -33,6 +34,7 @@ import { Preferences } from "./Preferences";
 import { useUpdaterStore } from "./updater";
 import { EntryMeta } from "./EntryMeta";
 import { kindIcons } from "./kinds";
+import { isNotionUrl, openInNotion } from "./ipc";
 const marks: Record<string, string> = {
   R: "主责",
   A: "批准",
@@ -176,8 +178,7 @@ export function Library() {
   const [view, setView] = useState<"matrix" | Kind>("matrix"),
     [id, setId] = useState(""),
     [query, setQuery] = useState(""),
-    [notice, setNotice] = useState(""),
-    [phase, setPhase] = useState(phases[0]);
+    [notice, setNotice] = useState("");
   const origin = useRef<HTMLElement | null>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -193,7 +194,6 @@ export function Library() {
     origin.current = document.activeElement as HTMLElement;
     setId(key);
     setNotice("");
-    setPhase(phases[0]);
   }
   function back() {
     setId("");
@@ -203,7 +203,6 @@ export function Library() {
     const subscription = listen<string | null>("org-open", ({ payload }) => {
       setQuery("");
       setId(payload ?? "");
-      setPhase(phases[0]);
       setView("matrix");
       setPreferences(false);
       setNotice("");
@@ -230,6 +229,13 @@ export function Library() {
       setNotice("已复制");
     } catch {
       setNotice("已复制，使用记录保存失败。");
+    }
+  }
+  async function openNotion(entry: Entry) {
+    try {
+      await openInNotion(entry.url);
+    } catch {
+      setNotice("无法在 Notion 打开，请重试");
     }
   }
   const searching = !!query.trim(),
@@ -458,20 +464,34 @@ export function Library() {
                 </div>
                 <div className="detail-title">
                   <h1>{selected.title}</h1>
-                  {selected.body && (
-                    <button
-                      className="btn btn-primary"
-                      data-done={copied || undefined}
-                      onClick={() => void copy(selected)}
-                    >
-                      {copied ? (
-                        <Check aria-hidden="true" />
-                      ) : (
-                        <Copy aria-hidden="true" />
-                      )}
-                      复制
-                    </button>
-                  )}
+                  <div className="detail-actions">
+                    {isNotionUrl(selected.url) && (
+                      <button
+                        className="btn"
+                        onClick={() => void openNotion(selected)}
+                      >
+                        <ExternalLink aria-hidden="true" />在 Notion 打开
+                      </button>
+                    )}
+                    {selected.body ? (
+                      <button
+                        className="btn btn-primary"
+                        data-done={copied || undefined}
+                        onClick={() => void copy(selected)}
+                      >
+                        {copied ? (
+                          <Check aria-hidden="true" />
+                        ) : (
+                          <Copy aria-hidden="true" />
+                        )}
+                        {selected.kind === "roles" ? "复制系统提示词" : "复制"}
+                      </button>
+                    ) : (
+                      selected.kind === "roles" && (
+                        <span className="gap-note">待补充系统提示词</span>
+                      )
+                    )}
+                  </div>
                 </div>
                 <EntryMeta
                   entry={selected}
@@ -529,28 +549,43 @@ export function Library() {
                           .map(linkRow)}
                       </div>
                     </section>
-                    <section>
-                      <div className="section-head">
-                        <h2 className="section-label">工作环节</h2>
-                        <select
-                          className="select"
-                          aria-label="工作环节"
-                          value={phase}
-                          onChange={(e) => setPhase(e.target.value)}
-                        >
-                          {phases.map((p) => (
-                            <option key={p}>{p}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="link-list">
-                        {linked
-                          .filter(
-                            (r) => r.phase === phase || r.kind === "resources",
-                          )
-                          .map(linkRow)}
-                      </div>
+                    <section aria-labelledby="phases-label">
+                      <h2 id="phases-label" className="section-label">
+                        工作环节
+                      </h2>
+                      {phases.map((p) => {
+                        const items = linked.filter(
+                          (r) => r.phase === p && r.kind !== "resources",
+                        );
+                        return (
+                          <section
+                            className="phase"
+                            key={p}
+                            aria-label={p}
+                            data-empty={!items.length || undefined}
+                          >
+                            <h3>{p}</h3>
+                            {items.length ? (
+                              <div className="link-list">
+                                {items.map(linkRow)}
+                              </div>
+                            ) : (
+                              <p className="gap-note">待补充</p>
+                            )}
+                          </section>
+                        );
+                      })}
                     </section>
+                    {linked.some((r) => r.kind === "resources") && (
+                      <section>
+                        <h2 className="section-label">资源</h2>
+                        <div className="link-list">
+                          {linked
+                            .filter((r) => r.kind === "resources")
+                            .map(linkRow)}
+                        </div>
+                      </section>
+                    )}
                   </>
                 )}
                 {selected.kind === "stages" && (

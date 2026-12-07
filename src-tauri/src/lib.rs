@@ -382,6 +382,7 @@ pub fn run() {
             org::org_usage_report,
             org::org_record_usage,
             org::open_org_library,
+            org::open_notion_url,
             org::system_accent,
             org::hide_window,
             hotkey::get_global_hotkey,

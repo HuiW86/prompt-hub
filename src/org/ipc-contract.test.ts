@@ -120,7 +120,9 @@ const invoked = new Set(
 // ADR-035: catalog read/import, resource usage/open, and legacy index ownership.
 // M3 organization interface: local catalog, library navigation and the AppKit accent.
 // M3 usage migration: read local history and append new usage events.
-const EXPECTED_COMMAND_COUNT = 8;
+// Requirements D3: `open_notion_url` hands a validated Notion page link to the
+// system browser — the only way out to Notion, still no editing in the app.
+const EXPECTED_COMMAND_COUNT = 9;
 
 describe("IPC contract — commands.rs / lib.rs / ipc/index.ts stay in sync", () => {
   it("exposes exactly the expected number of commands", () => {

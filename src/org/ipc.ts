@@ -40,6 +40,16 @@ export const readHotkey = () =>
   invoke<{ accelerator: string; registered: boolean }>("get_global_hotkey");
 export const saveHotkey = (accelerator: string) =>
   invoke<void>("set_global_hotkey", { accelerator });
+// Mirrors `is_notion_url` in src-tauri/src/org.rs: the trailing slash pins the
+// host, and whitespace, control characters and backslashes are refused. The
+// Rust command re-checks, so this only decides whether to offer the action.
+const notionOrigins = ["https://www.notion.so/", "https://app.notion.com/"];
+export const isNotionUrl = (url: string) =>
+  notionOrigins.some(
+    (origin) => url.length > origin.length && url.startsWith(origin),
+  ) && !/[\p{White_Space}\p{Cc}\\]/u.test(url);
+export const openInNotion = (url: string) =>
+  invoke<void>("open_notion_url", { url });
 export const openLibrary = (id: string | null = null) =>
   invoke<void>("open_org_library", { id });
 export async function applyAccent() {
