@@ -2,6 +2,8 @@ export const schemaVersion = 1;
 export const phases = ["规划", "执行", "检查", "改进"];
 export const promptPhases = [...phases, "标准"];
 export const localIdField = "本地 ID";
+/** Optional single-select on the roles data source; groups the role list. */
+export const categoryField = "分类";
 export const catalogFields = {
   roles: { 名称: "title", 系统提示词: "rich_text" },
   prompts: {
@@ -44,10 +46,14 @@ export function catalogRow(library: CatalogLibrary, value: unknown) {
   if (typeof url !== "string" || !url.startsWith("https://"))
     throw Error(`${context}: invalid page URL`);
   if (library === "roles") {
+    const category = properties?.[categoryField];
+    if (category != null && typeof category !== "string")
+      throw Error(`${context}: invalid field ${categoryField}`);
     return {
       id,
       title,
       url,
+      category: typeof category === "string" ? category.trim() : "",
       body: string("系统提示词"),
       summary: "",
       phase: "",

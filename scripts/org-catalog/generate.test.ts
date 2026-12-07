@@ -32,6 +32,38 @@ describe("Notion catalog generator", () => {
     expect(await bytes(repeated)).toEqual(expected);
   });
 
+  it("carries the optional 分类 select into roles.json", async () => {
+    const grouped = structuredClone(fixture) as typeof fixture & {
+      libraries: { roles: { properties: Record<string, unknown> } };
+    };
+    grouped.libraries.roles.properties.分类 = { type: "select", select: {} };
+    const pages = grouped.libraries.roles.pages as {
+      properties: Record<string, unknown>;
+    }[];
+    pages.forEach((page, index) => {
+      page.properties.分类 = {
+        type: "select",
+        select: index ? null : { name: "研发与质量" },
+      };
+    });
+    await writeCatalog(grouped, root);
+    const roles = JSON.parse(
+      await readFile(join(root, "catalog", "roles.json"), "utf8"),
+    );
+    const values = (roles.rows ?? roles).map(
+      (row: { properties: Record<string, unknown> }) => row.properties.分类,
+    );
+    expect(values).toContain("研发与质量");
+    expect(values).toContain(null);
+
+    await writeCatalog(fixture, join(root, "plain"));
+    const plain = await readFile(
+      join(root, "plain", "catalog", "roles.json"),
+      "utf8",
+    );
+    expect(plain).not.toContain("分类");
+  });
+
   it("rejects missing fields, an empty body and broken relations before creating a catalog", async () => {
     const missing = structuredClone(fixture);
     Reflect.deleteProperty(missing.libraries.prompts.properties, "正文");

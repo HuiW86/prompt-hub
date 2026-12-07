@@ -341,6 +341,13 @@ kbd {
   overflow: auto;
   padding: var(--s-2);
 }
+/* Role groups: a faint label is the only divider. */
+.group h3 {
+  padding: var(--s-3) var(--s-3) var(--s-1);
+}
+.group:first-child h3 {
+  padding-top: var(--s-1);
+}
 .panes[data-layout="list"] .collection {
   border-right: var(--hairline) solid var(--org-line-soft);
 }

@@ -19,6 +19,7 @@ import { metaLine } from "./kinds";
 import { openInNotion } from "./ipc";
 import { RoleWorkbench } from "./RoleWorkbench";
 import { useHoverIntent } from "./useHoverIntent";
+import { groupRoles } from "./roleGroups";
 
 const marks: Record<string, string> = {
   R: "主责",
@@ -153,9 +154,16 @@ export function Library() {
 
   const searching = !!query.trim();
   const listLayout = searching || view !== "matrix";
-  const rows = searching
-    ? searchCatalog(entries, query)
+  // Searching from the role list stays inside it, so its groups still apply.
+  const roleSearch = searching && view === "roles";
+  const found = searching
+    ? searchCatalog(entries, query).filter(
+        (e) => !roleSearch || e.kind === "roles",
+      )
     : entries.filter((e) => e.kind === view);
+  const groups =
+    view === "roles" && (!searching || roleSearch) ? groupRoles(found) : null;
+  const rows = groups ? groups.flatMap((g) => g.roles) : found;
   // A non-empty list always shows something: the first row until one is
   // chosen (Apple Notes).
   const selected =
@@ -238,7 +246,24 @@ export function Library() {
     );
   }
   const current = (key: "matrix" | Kind) =>
-    !preferences && view === key && !searching ? "page" : undefined;
+    !preferences && view === key && (!searching || roleSearch)
+      ? "page"
+      : undefined;
+  const row = (r: Entry) => (
+    <EntryRow
+      key={r.id}
+      entry={r}
+      sub={[searching && !roleSearch && labels[r.kind], r.summary]
+        .filter(Boolean)
+        .join(" · ")}
+      active={r.id === selected?.id}
+      copied={copiedId === r.id}
+      select={() => open(r.id)}
+      // Roles are navigation here; their workbench does the copying.
+      copy={r.kind === "roles" ? undefined : () => void copy(r)}
+      hover={r.kind === "roles" ? undefined : hover(r.id)}
+    />
+  );
 
   return (
     <main
@@ -377,23 +402,16 @@ export function Library() {
             {!listLayout ? (
               <Matrix entries={entries} open={open} />
             ) : rows.length ? (
-              <ul className="rows">
-                {rows.map((r) => (
-                  <EntryRow
-                    key={r.id}
-                    entry={r}
-                    sub={[searching && labels[r.kind], r.summary]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    active={r.id === selected?.id}
-                    copied={copiedId === r.id}
-                    select={() => open(r.id)}
-                    // Roles are navigation here; their workbench does the copying.
-                    copy={r.kind === "roles" ? undefined : () => void copy(r)}
-                    hover={r.kind === "roles" ? undefined : hover(r.id)}
-                  />
-                ))}
-              </ul>
+              groups ? (
+                groups.map((g) => (
+                  <section key={g.name} className="group" aria-label={g.name}>
+                    <h3>{g.name}</h3>
+                    <ul className="rows">{g.roles.map(row)}</ul>
+                  </section>
+                ))
+              ) : (
+                <ul className="rows">{rows.map(row)}</ul>
+              )
             ) : (
               <p className="placeholder">
                 {ready ? "没有条目" : "正在读取目录…"}

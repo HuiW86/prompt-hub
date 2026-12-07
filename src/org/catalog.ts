@@ -23,6 +23,8 @@ export type Entry = {
   raci: Record<string, string>;
   stageIds: string[];
   url: string;
+  /** Roles only: the Notion 分类 group, or "" when unset. */
+  category: string;
 };
 export function parseCatalog(data: unknown): Entry[] {
   if (!Array.isArray(data)) throw Error("目录应为列表");
@@ -75,6 +77,7 @@ export function parseCatalog(data: unknown): Entry[] {
         ? row.stageIds.filter((id: unknown) => typeof id === "string")
         : [],
       url: field("url"),
+      category: field("category").trim(),
     };
     if (formal && row.kind === "prompts") formalPrompts.push(entry);
     return entry;

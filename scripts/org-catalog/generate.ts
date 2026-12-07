@@ -12,6 +12,7 @@ import {
   catalogFields,
   catalogLibraries,
   catalogRow,
+  categoryField,
   localIdField,
   record,
   schemaVersion,
@@ -79,6 +80,8 @@ export function generateCatalog(snapshot: unknown): CatalogRows {
     const fields = Object.entries(catalogFields[library]);
     if (library === "prompts" && schema[localIdField] !== undefined)
       fields.push([localIdField, "rich_text"]);
+    if (library === "roles" && schema[categoryField] !== undefined)
+      fields.push([categoryField, "select"]);
     for (const [name, type] of fields) {
       const field = record(schema[name]);
       if (field?.type !== type)
