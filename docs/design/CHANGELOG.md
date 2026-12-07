@@ -14,6 +14,23 @@ description: prompt-hub 设计文档体系变更日志——记录文档结构�
 
 ---
 
+## 2026-12-07（一）— M3 角色工作台、Notion 外链、缺口显性化与 UI 打磨（PR #77、#78）
+
+- `新增` PR #78：`open_notion_url` IPC（仅放行 `https://www.notion.so/` 与 `https://app.notion.com/`，IPC 契约 8 → 9），资料库详情与 HUD 动作面板（`⌘K`）提供「在 Notion 打开」
+- `新增` PR #78：以角色为核心的分栏工作台（左侧紧凑列表 + 右侧常驻 90ms 悬停/焦点阅读器，支持按 Notion `分类` 字段分组）；四个核心环节（规划 / 执行 / 检查 / 改进）及缺失系统提示词 / RACI 以缺口显性化展示
+- `修改` PR #77、#78：重构 Library / HUD / Preferences 布局与视觉层次，并做减法收口（统一 `EntryRow` + `Reader`、单屏唯一主按钮）；资料库支持复制后隐窗、Esc 逐层退栈隐窗，全局快捷键优先收起前台资料库
+
+## 2026-12-06（日）— M3 ②④⑤：目录同步、使用记录迁移与切换删旧（PR #74、#75、#76）
+
+- `新增` PR #74（M3 ②）：版本化角色与提示词目录契约（`src/org/catalog-contract.ts`）、Notion 目录生成器（`scripts/org-catalog/`、`pnpm org:catalog`）、GitHub Actions 定时同步工作流（`.github/workflows/org-catalog.yml`）与本机拉取配置，HUD / 资料库接入真实目录读取
+- `新增` PR #75（M3 ④）：本机使用记录幂等迁移（`src-tauri/crates/repo-write/src/org_usage.rs`），新版 HUD / 资料库接入使用记录
+- `修改` PR #76（M3 ⑤）：切换桌面端默认入口至新组织体验（HUD + 组织资料库），整体删除旧产品层代码与旧入口（`org.html`、`scripts/role-hub/`、`prompt-hub-mcp` 旧写入逻辑等），同步更新 `docs/MANIFEST.md` 与 smoke 脚本
+- `修改` PR #73（2026-12-05 合入）：资源筛选区分三种空态并加筛选恢复（后随 PR #76 旧产品层切换退场）
+
+## 2026-12-03（四）— M3 ③：Mac 搜索弹窗与组织资料库初版（PR #72）
+
+- `新增` PR #72：按 ADR-040 在 `src/org/` 实现 Mac HUD（`Hud.tsx`）与组织资料库（`Library.tsx`），新增 `src-tauri/src/org.rs` 与 `bench/org-ui/` 原生验证套件；实测热唤起首帧 P95 124.39ms（预算 200ms），macOS 自带拼音组字保护、四向网格导航与逐层 Esc 均通过（见 `bench/org-ui/results.json`）
+
 ## 2026-12-03（四）— ADR-040 新应用界面技术选型签字（issue #70，PR #71）
 
 - `新增` ADR-040 Accepted：弹窗搜索用 React Aria Components 的 Autocomplete + ListBox（GridList 在 WKWebView 原生验证中选中项不随方向键移动，未采用），组织图用 Table，材质用 Tauri 窗口配置的 hudWindow / sidebar，字体与强调色跟随 macOS；附四张原生截图与测量（唤起 P95 12.435 ms，应用包 +80,880 B）
