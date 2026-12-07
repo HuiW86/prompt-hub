@@ -10,7 +10,7 @@ import {
 import { listen } from "@tauri-apps/api/event";
 import { Search, LibraryBig, X, ExternalLink, Copy } from "lucide-react";
 import { type Entry, searchCatalog } from "./catalog";
-import { openLibrary, hideHud, isNotionUrl, openInNotion } from "./ipc";
+import { openLibrary, hideWindow, isNotionUrl, openInNotion } from "./ipc";
 import { useCatalog } from "./useCatalog";
 import { useUsage } from "./useUsage";
 import { copiesBody, kindIcons, metaLine } from "./kinds";
@@ -111,7 +111,7 @@ export function Hud() {
     }
     if (request !== activation.current) return;
     if (stay) setNotice("已复制");
-    else await hideHud().catch(() => setNotice("已复制，无法收起窗口。"));
+    else await hideWindow().catch(() => setNotice("已复制，无法收起窗口。"));
   }
   return (
     <main
@@ -136,7 +136,7 @@ export function Hud() {
           e.stopPropagation();
           if (actions) setActions(false);
           else if (query) setQuery("");
-          else void hideHud();
+          else void hideWindow();
         }
         if (e.metaKey && (e.code === "KeyK" || e.key.toLowerCase() === "k")) {
           e.preventDefault();
@@ -279,7 +279,7 @@ export function Hud() {
               onClick={() => {
                 const request = ++activation.current;
                 void openInNotion(selected.url).then(
-                  () => void hideHud().catch(() => {}),
+                  () => void hideWindow().catch(() => {}),
                   () => {
                     if (request === activation.current)
                       setNotice("无法在 Notion 打开，请重试");

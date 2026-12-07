@@ -214,4 +214,93 @@ describe("library P0 fixes", () => {
       within(bench).getByRole("button", { name: /^规划/ }),
     ).toHaveTextContent("规划1");
   });
+
+  describe("putting the library away", () => {
+    const hidden = () =>
+      vi.mocked(invoke).mock.calls.filter(([c]) => c === "hide_window").length;
+    const main = () => screen.getByRole("main");
+
+    it("hides after every kind of copy", async () => {
+      await openPrompts();
+      fireEvent.click(within(reader()).getByRole("button", { name: "复制" }));
+      await waitFor(() => expect(hidden()).toBe(1));
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "复制「设计评分表」" }),
+      );
+      await waitFor(() => expect(hidden()).toBe(2));
+
+      fireEvent.doubleClick(screen.getByRole("button", { name: "方案草图" }));
+      await waitFor(() => expect(hidden()).toBe(3));
+
+      fireEvent.keyDown(screen.getByRole("button", { name: "方案草图" }), {
+        key: "Enter",
+      });
+      await waitFor(() => expect(hidden()).toBe(4));
+
+      fireEvent.keyDown(main(), { key: "c", metaKey: true });
+      await waitFor(() => expect(hidden()).toBe(5));
+
+      const field = screen.getByRole("textbox", { name: "搜索资料库" });
+      fireEvent.change(field, { target: { value: "评分" } });
+      fireEvent.keyDown(field, { key: "Enter" });
+      await waitFor(() => expect(hidden()).toBe(6));
+      expect(copy).toHaveBeenCalledTimes(6);
+    });
+
+    it("stays open when the usage record fails or text is selected", async () => {
+      recordFails = true;
+      await openPrompts();
+      fireEvent.click(within(reader()).getByRole("button", { name: "复制" }));
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "使用记录保存失败",
+      );
+      expect(hidden()).toBe(0);
+
+      const selection = vi
+        .spyOn(window, "getSelection")
+        .mockReturnValue({ toString: () => "方案" } as Selection);
+      fireEvent.keyDown(main(), { key: "c", metaKey: true });
+      expect(copy).toHaveBeenCalledTimes(1);
+      expect(hidden()).toBe(0);
+      selection.mockRestore();
+    });
+
+    it("Esc peels one layer per press, then hides", async () => {
+      render(<Library />);
+      // Matrix → zoomed role: the first Esc goes back, the next one hides.
+      fireEvent.click(await screen.findByRole("button", { name: "架构师" }));
+      await screen.findByRole("article", { name: "架构师 工作台" });
+      fireEvent.keyDown(main(), { key: "Escape" });
+      expect(
+        screen.queryByRole("article", { name: "架构师 工作台" }),
+      ).toBeNull();
+      expect(hidden()).toBe(0);
+
+      // A query is cleared before the window goes.
+      const field = screen.getByRole("textbox", { name: "搜索资料库" });
+      fireEvent.change(field, { target: { value: "评分" } });
+      fireEvent.keyDown(main(), { key: "Escape" });
+      expect(field).toHaveValue("");
+      expect(hidden()).toBe(0);
+
+      // Settings close first.
+      fireEvent.click(screen.getByRole("button", { name: "设置" }));
+      fireEvent.keyDown(main(), { key: "Escape" });
+      expect(screen.getByRole("button", { name: "设置" })).not.toHaveAttribute(
+        "aria-current",
+      );
+      expect(hidden()).toBe(0);
+
+      fireEvent.keyDown(main(), { key: "Escape" });
+      await waitFor(() => expect(hidden()).toBe(1));
+    });
+
+    it("Esc in a list hides even with a row selected", async () => {
+      await openPrompts();
+      fireEvent.click(screen.getByRole("button", { name: "设计评分表" }));
+      fireEvent.keyDown(main(), { key: "Escape" });
+      await waitFor(() => expect(hidden()).toBe(1));
+    });
+  });
 });

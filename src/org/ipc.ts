@@ -35,7 +35,8 @@ export async function readCatalog(knownRevision: string | null) {
     }
   );
 }
-export const hideHud = () => invoke<void>("hide_window");
+/** Hides the calling window and hands focus back to the previous app. */
+export const hideWindow = () => invoke<void>("hide_window");
 export const readHotkey = () =>
   invoke<{ accelerator: string; registered: boolean }>("get_global_hotkey");
 export const saveHotkey = (accelerator: string) =>

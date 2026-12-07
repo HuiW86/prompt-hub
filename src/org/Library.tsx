@@ -16,7 +16,7 @@ import { Preferences } from "./Preferences";
 import { useUpdaterStore } from "./updater";
 import { EntryRow, Reader } from "./Entry";
 import { metaLine } from "./kinds";
-import { openInNotion } from "./ipc";
+import { hideWindow, openInNotion } from "./ipc";
 import { RoleWorkbench } from "./RoleWorkbench";
 import { useHoverIntent } from "./useHoverIntent";
 import { groupRoles } from "./roleGroups";
@@ -237,8 +237,12 @@ export function Library() {
       });
       flash("已复制");
     } catch {
+      // Stay open so the failure is seen (same as the HUD).
       flash("已复制，使用记录保存失败。");
+      return;
     }
+    // Copying is the end of a lookup: put the library away and return focus.
+    await hideWindow().catch(() => flash("已复制，无法收起窗口。"));
   }
   async function openNotion(entry: Entry) {
     await openInNotion(entry.url).catch(() =>
@@ -271,9 +275,13 @@ export function Library() {
       onKeyDownCapture={(e) => {
         if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         if (e.key === "Escape") {
+          // Peel one layer per press; with nothing left, put the library away.
           if (preferences) setPreferences(false);
-          else if (id) back();
-          else setQuery("");
+          else if (id && !listLayout) back();
+          else if (query) {
+            setQuery("");
+            setId("");
+          } else void hideWindow().catch(() => {});
         }
         if (!e.metaKey) return;
         const key = e.key.toLowerCase();

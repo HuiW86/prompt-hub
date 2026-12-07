@@ -87,7 +87,42 @@ pub(crate) fn system_accent() -> Option<[u8; 3]> {
 
 #[tauri::command]
 pub fn hide_window(window: tauri::WebviewWindow) -> Result<(), String> {
-    window.hide().map_err(|error| error.to_string())
+    hide(&window)
+}
+
+/// Hides a window and gives focus back to the previous app. The HUD is a
+/// non-activating panel, so hiding it is enough. The library is an ordinary
+/// window that activated this app, so on macOS the app is hidden too.
+pub(crate) fn hide(window: &tauri::WebviewWindow) -> Result<(), String> {
+    window.hide().map_err(|error| error.to_string())?;
+    #[cfg(target_os = "macos")]
+    if window.label() == "library" {
+        window
+            .app_handle()
+            .run_on_main_thread(crate::macos::hide_app)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum HotkeyAction {
+    HideLibrary,
+    HideHud,
+    WakeHud,
+}
+
+/// What the global hotkey does: a library in front is put away first, a
+/// visible HUD is dismissed, otherwise the HUD wakes. A library left open
+/// behind other apps does not block waking the HUD.
+pub(crate) fn hotkey_action(hud_visible: bool, library_in_front: bool) -> HotkeyAction {
+    if library_in_front {
+        HotkeyAction::HideLibrary
+    } else if hud_visible {
+        HotkeyAction::HideHud
+    } else {
+        HotkeyAction::WakeHud
+    }
 }
 
 /// Page links the catalog generator writes for Notion pages. Only these two
@@ -121,7 +156,16 @@ pub async fn open_notion_url(url: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_notion_url;
+    use super::{hotkey_action, is_notion_url, HotkeyAction};
+
+    #[test]
+    fn hotkey_puts_the_front_library_away_before_touching_the_hud() {
+        assert_eq!(hotkey_action(false, true), HotkeyAction::HideLibrary);
+        assert_eq!(hotkey_action(true, true), HotkeyAction::HideLibrary);
+        assert_eq!(hotkey_action(true, false), HotkeyAction::HideHud);
+        // A library left behind other apps does not block waking the HUD.
+        assert_eq!(hotkey_action(false, false), HotkeyAction::WakeHud);
+    }
 
     #[test]
     fn accepts_notion_page_links() {

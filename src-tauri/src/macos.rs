@@ -19,9 +19,10 @@
 use std::sync::LazyLock;
 
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
-use objc2::{sel, ClassType};
+use objc2::{sel, ClassType, MainThreadMarker};
 use objc2_app_kit::{
-    NSPanel, NSStatusWindowLevel, NSView, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSApplication, NSPanel, NSStatusWindowLevel, NSView, NSWindow, NSWindowCollectionBehavior,
+    NSWindowStyleMask,
 };
 use tauri::WebviewWindow;
 
@@ -186,6 +187,30 @@ pub fn make_key(window: &WebviewWindow) {
     };
     let ns_window = unsafe { &*(ns_window_ptr as *const NSWindow) };
     ns_window.makeKeyWindow();
+}
+
+// The library is an ordinary window, so showing it activated the app. Hiding
+// only the window would leave this app frontmost with nothing on screen;
+// hiding the app hands focus back to the app that was active before.
+// Main thread only (a no-op elsewhere).
+pub fn hide_app() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    NSApplication::sharedApplication(mtm).hide(None);
+}
+
+// A hidden app keeps its windows off screen, even through
+// orderFrontRegardless, so the HUD wake unhides first — without activating,
+// because the panel must not take focus from the app underneath.
+pub fn unhide_without_activation() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    if app.isHidden() {
+        app.unhideWithoutActivation();
+    }
 }
 
 // Single wake sequence shared by every show path (global shortcut + show_window
