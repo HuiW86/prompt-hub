@@ -117,7 +117,9 @@ describe("library P0 fixes", () => {
 
   it("⌘F / ⌘K focus the search, ↓ reaches the first result, Enter copies it", async () => {
     render(<Library />);
-    const field = screen.getByRole("textbox", { name: "搜索资料库" });
+    const field = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "搜索资料库",
+    });
     fireEvent.change(field, { target: { value: "评分" } });
     field.blur();
     fireEvent.keyDown(screen.getByRole("main"), { key: "f", metaKey: true });
