@@ -21,13 +21,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
-import {
-  labels,
-  phases,
-  searchCatalog,
-  type Entry,
-  type Kind,
-} from "./catalog";
+import { labels, searchCatalog, type Entry, type Kind } from "./catalog";
 import { useCatalog } from "./useCatalog";
 import { useUsage } from "./useUsage";
 import { Preferences } from "./Preferences";
@@ -35,6 +29,7 @@ import { useUpdaterStore } from "./updater";
 import { EntryMeta } from "./EntryMeta";
 import { kindIcons } from "./kinds";
 import { isNotionUrl, openInNotion } from "./ipc";
+import { RoleWorkbench } from "./RoleWorkbench";
 const marks: Record<string, string> = {
   R: "主责",
   A: "批准",
@@ -178,7 +173,8 @@ export function Library() {
   const [view, setView] = useState<"matrix" | Kind>("matrix"),
     [id, setId] = useState(""),
     [query, setQuery] = useState(""),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [lastCopied, setLastCopied] = useState("");
   const origin = useRef<HTMLElement | null>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -227,6 +223,7 @@ export function Library() {
         targetKind: entry.kind,
       });
       setNotice("已复制");
+      setLastCopied(entry.id);
     } catch {
       setNotice("已复制，使用记录保存失败。");
     }
@@ -242,12 +239,13 @@ export function Library() {
     rows = searching
       ? searchCatalog(entries, query)
       : entries.filter((e) => e.kind === view);
-  const linked = entries.filter((e) => e.roleIds.includes(id));
   const roleNames = new Map(
     entries.filter((e) => e.kind === "roles").map((r) => [r.id, r.title]),
   );
   const listLayout = searching || view !== "matrix";
-  const copied = notice === "已复制";
+  const copied = notice === "已复制" && lastCopied === selected?.id;
+  const copiedId = notice === "已复制" ? lastCopied : "";
+  const workbench = selected?.kind === "roles";
   const SelectedIcon = selected ? kindIcons[selected.kind] : FileText;
   const linkRow = (r: Entry) => {
     const Icon = kindIcons[r.kind];
@@ -404,8 +402,12 @@ export function Library() {
             {report.malformed > 0 && `（含异常数据 ${report.malformed} 条）`}
           </p>
         )}
-        <div className="panes" data-layout={listLayout ? "list" : "matrix"}>
-          <div className="collection">
+        <div
+          className="panes"
+          data-layout={listLayout ? "list" : "matrix"}
+          data-workbench={workbench || undefined}
+        >
+          <div className="collection" hidden={workbench && !listLayout}>
             {!listLayout ? (
               <Matrix entries={entries} open={open} />
             ) : (
@@ -445,7 +447,20 @@ export function Library() {
               </>
             )}
           </div>
-          {selected ? (
+          {selected?.kind === "roles" ? (
+            <RoleWorkbench
+              key={selected.id}
+              role={selected}
+              entries={entries}
+              backLabel={listLayout ? null : "组织图"}
+              backRef={backButton}
+              back={back}
+              counts={counts}
+              copiedId={copiedId}
+              copy={(entry) => void copy(entry)}
+              openNotion={(entry) => void openNotion(entry)}
+            />
+          ) : selected ? (
             <article className="detail">
               <div className="detail-head">
                 <div className="detail-bar">
@@ -473,7 +488,7 @@ export function Library() {
                         <ExternalLink aria-hidden="true" />在 Notion 打开
                       </button>
                     )}
-                    {selected.body ? (
+                    {selected.body && (
                       <button
                         className="btn btn-primary"
                         data-done={copied || undefined}
@@ -484,12 +499,8 @@ export function Library() {
                         ) : (
                           <Copy aria-hidden="true" />
                         )}
-                        {selected.kind === "roles" ? "复制系统提示词" : "复制"}
+                        复制
                       </button>
-                    ) : (
-                      selected.kind === "roles" && (
-                        <span className="gap-note">待补充系统提示词</span>
-                      )
                     )}
                   </div>
                 </div>
@@ -504,89 +515,9 @@ export function Library() {
               <div className="detail-body">
                 {selected.body && (
                   <section className="reading">
-                    <h2 className="section-label">
-                      {selected.kind === "roles" ? "系统提示词" : "正文"}
-                    </h2>
+                    <h2 className="section-label">正文</h2>
                     <pre>{selected.body}</pre>
                   </section>
-                )}
-                {selected.kind === "roles" && (
-                  <>
-                    <section>
-                      <h2 className="section-label">我在流程中的位置</h2>
-                      <ul className="positions">
-                        {entries
-                          .filter(
-                            (s) => s.kind === "stages" && selected.raci[s.id],
-                          )
-                          .map((s) => (
-                            <li key={s.id}>
-                              <span
-                                className="raci"
-                                data-mark={selected.raci[s.id]}
-                              >
-                                {selected.raci[s.id]}
-                              </span>
-                              {s.title} · {marks[selected.raci[s.id]]}
-                            </li>
-                          ))}
-                      </ul>
-                    </section>
-                    <section>
-                      <h2 className="section-label">标准</h2>
-                      {linked
-                        .filter((r) => r.kind === "standards")
-                        .map((r) => (
-                          <p className="standard" key={r.id}>
-                            <strong>{r.title}</strong> {r.body}
-                          </p>
-                        ))}
-                      <div className="link-list">
-                        {linked
-                          .filter(
-                            (r) => r.kind === "prompts" && r.phase === "标准",
-                          )
-                          .map(linkRow)}
-                      </div>
-                    </section>
-                    <section aria-labelledby="phases-label">
-                      <h2 id="phases-label" className="section-label">
-                        工作环节
-                      </h2>
-                      {phases.map((p) => {
-                        const items = linked.filter(
-                          (r) => r.phase === p && r.kind !== "resources",
-                        );
-                        return (
-                          <section
-                            className="phase"
-                            key={p}
-                            aria-label={p}
-                            data-empty={!items.length || undefined}
-                          >
-                            <h3>{p}</h3>
-                            {items.length ? (
-                              <div className="link-list">
-                                {items.map(linkRow)}
-                              </div>
-                            ) : (
-                              <p className="gap-note">待补充</p>
-                            )}
-                          </section>
-                        );
-                      })}
-                    </section>
-                    {linked.some((r) => r.kind === "resources") && (
-                      <section>
-                        <h2 className="section-label">资源</h2>
-                        <div className="link-list">
-                          {linked
-                            .filter((r) => r.kind === "resources")
-                            .map(linkRow)}
-                        </div>
-                      </section>
-                    )}
-                  </>
                 )}
                 {selected.kind === "stages" && (
                   <div className="link-list">

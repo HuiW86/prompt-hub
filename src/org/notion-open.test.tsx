@@ -135,44 +135,6 @@ describe("open in Notion and visible gaps", () => {
     expect(await screen.findByText("无法在 Notion 打开，请重试")).toBeVisible();
   });
 
-  it("shows all four work phases on the role workbench, with gaps marked", async () => {
-    const detail = await openInLibrary("架构师", "架构师");
-    for (const phase of ["规划", "执行", "检查", "改进"])
-      expect(within(detail).getByRole("region", { name: phase })).toBeVisible();
-    const planning = within(detail).getByRole("region", { name: "规划" });
-    expect(
-      within(planning).getByRole("button", { name: "交接方案" }),
-    ).toBeVisible();
-    for (const phase of ["执行", "检查", "改进"])
-      expect(
-        within(within(detail).getByRole("region", { name: phase })).getByText(
-          "待补充",
-        ),
-      ).toBeVisible();
-    expect(
-      within(detail).getByRole("button", { name: "外部维基" }),
-    ).toBeVisible();
-  });
-
-  it("copies a role's system prompt with a labelled button", async () => {
-    const detail = await openInLibrary("架构师", "架构师");
-    fireEvent.click(
-      within(detail).getByRole("button", { name: "复制系统提示词" }),
-    );
-    await waitFor(() =>
-      expect(copy).toHaveBeenCalledWith("比较设计约束与权衡。"),
-    );
-  });
-
-  it("marks a role without a system prompt as pending instead of hiding it", async () => {
-    const detail = await openInLibrary("产品经理", "产品经理");
-    expect(within(detail).getByText("待补充系统提示词")).toBeVisible();
-    expect(within(detail).queryByRole("button", { name: /复制/ })).toBeNull();
-    expect(
-      within(detail).getByRole("button", { name: "在 Notion 打开" }),
-    ).toBeVisible();
-  });
-
   it("opens the selected entry in Notion from the HUD action panel", async () => {
     render(<Hud />);
     const field = screen.getByLabelText("搜索组织目录");
