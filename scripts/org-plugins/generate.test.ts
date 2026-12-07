@@ -154,13 +154,55 @@ describe("org role plugin generator", () => {
 
     const promptSkill = first.files.find(
       (f) =>
-        f.path === "plugins/product-manager/skills/prompt-prompt00/SKILL.md",
+        f.path === "plugins/product-manager/skills/prompt-rompt001/SKILL.md",
     );
     expect(promptSkill?.content).toContain("disable-model-invocation: true");
     expect(promptSkill?.content).toContain("环节：规划");
     expect(promptSkill?.content).toContain(
       "请列出本需求的 5 个关键待确认问题。",
     );
+  });
+
+  it("avoids slug collisions when Notion UUIDs share the same leading 8-char prefix", () => {
+    const catalog = makeFixtureCatalog();
+    catalog.prompts = [
+      {
+        id: "40c0ba9504d4810b8cb0dd33eb680001",
+        title: "中文提示词甲",
+        body: "正文甲",
+        whenToUse: "",
+        phase: "规划",
+        roleIds: ["rolepm001"],
+        url: "",
+      },
+      {
+        id: "40c0ba9504d4810b8cb0dd33eb680002",
+        title: "中文提示词乙",
+        body: "正文乙",
+        whenToUse: "",
+        phase: "执行",
+        roleIds: ["rolepm001"],
+        url: "",
+      },
+      {
+        id: "40c0ba9504d4810b8cb0dd33eb680003",
+        title: "中文提示词丙",
+        body: "正文丙",
+        whenToUse: "",
+        phase: "检查",
+        roleIds: ["rolepm001"],
+        url: "",
+      },
+    ];
+    const res = buildOrgPlugins(catalog);
+    const skillPaths = res.files
+      .filter((f) => f.path.includes("/skills/prompt-"))
+      .map((f) => f.path);
+    expect(skillPaths).toEqual([
+      "plugins/product-manager/skills/prompt-eb680001/SKILL.md",
+      "plugins/product-manager/skills/prompt-eb680002/SKILL.md",
+      "plugins/product-manager/skills/prompt-eb680003/SKILL.md",
+    ]);
   });
 
   it("supports --roles filtering and --include-placeholders", () => {

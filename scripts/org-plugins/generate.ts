@@ -330,12 +330,19 @@ function uniqueSlug(
   id: string,
   used: Set<string>,
 ): string {
-  const shortId = id.slice(0, 8);
+  // Notion UUIDs share leading timestamp/shard bits (e.g. 40c0ba95...); use
+  // the trailing random hex characters so fallback slugs never collide.
+  const shortId = id.slice(-8);
   const base = toKebabAscii(preferred) || `${prefix}-${shortId}`;
   let candidate =
     base.slice(0, 48).replace(/-+$/g, "") || `${prefix}-${shortId}`;
   if (used.has(candidate)) {
-    candidate = `${candidate.slice(0, 39).replace(/-+$/g, "")}-${shortId}`;
+    const withId = `${candidate.slice(0, 39).replace(/-+$/g, "")}-${shortId}`;
+    candidate = withId;
+    let suffix = 2;
+    while (used.has(candidate)) {
+      candidate = `${withId.slice(0, 44)}-${suffix++}`;
+    }
   }
   used.add(candidate);
   return candidate;
