@@ -14,6 +14,12 @@ description: prompt-hub 设计文档体系变更日志——记录文档结构�
 
 ---
 
+## 2026-12-07（一）— M3 发版前 CI 门禁与 swizzle 降级加固
+
+- `修改` `.github/workflows/ci.yml`：`bench-c1` 移除 `continue-on-error: true` 转为阻断级门禁（`macos-15` 已稳定跑通），同步守卫宪法 C1（P95 ≤ 200ms）与 macOS `NSPanel isa-swizzle` 非降级（关闭旧账 #10、#56）
+- `新增` `bench/hotkey-wake-gate.mjs` 与 `bench/hotkey-wake.test.ts`（4 条单测）：`bench/hotkey-wake.bench.mjs` 解析 stderr 并对 `isa-swizzle skipped` 退 1
+- `修改` `vite.config.ts`、`eslint.config.js`：排除 `.context/` 本地缓存目录，避免污染本机 `pnpm test` / `pnpm lint`
+
 ## 2026-12-07（一）— M3 角色工作台、Notion 外链、缺口显性化与 UI 打磨（PR #77、#78）
 
 - `新增` PR #78：`open_notion_url` IPC（仅放行 `https://www.notion.so/` 与 `https://app.notion.com/`，IPC 契约 8 → 9），资料库详情与 HUD 动作面板（`⌘K`）提供「在 Notion 打开」

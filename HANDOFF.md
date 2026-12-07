@@ -14,6 +14,11 @@
 - **M3 ④ 使用记录迁移（12/06，PR #75）**：`repo-write/src/org_usage.rs` 幂等归档旧库使用记录，新版 HUD / 资料库接入本机使用记录
 - **M3 ⑤ 切换与删旧（12/06，PR #76）**：默认入口切换至组织资料库 + Mac HUD，旧产品层代码整体删除，更新 `docs/MANIFEST.md` 与 smoke 脚本
 - **M3 界面打磨与角色工作台（12/07，PR #77、#78）**：Library / HUD / Preferences 布局重构与减法收口；以角色为核心的分栏工作台（紧凑列表 + 90ms 悬停/焦点阅读器、Notion `分类` 分组、核心环节缺口显性化）；新增 `open_notion_url` IPC（IPC 契约 8 → 9）；资料库复制/Esc/全局快捷键隐窗
+- **M3 发版前工程加固与真机核验（12/07）**：
+  - 关闭旧账 #10 与 #56：`.github/workflows/ci.yml` 的 `bench-c1` 移除 `continue-on-error` 成为阻断级门禁；`bench/hotkey-wake.bench.mjs` 拆出 `bench/hotkey-wake-gate.mjs` 并新增 `isa-swizzle skipped` 降级拦截（附 4 条单元测试 `bench/hotkey-wake.test.ts`）
+  - 本地隔离加固：`vite.config.ts` 与 `eslint.config.js` 排除 `.context/` 缓存目录，避免本地 `pnpm test` / `pnpm lint` 误扫
+  - 真实库迁移核验：`backups/pre-migrate-1796580018.db`（v19：`usage_records` 119 + `skill_usage` 2 + `resource_usage` 0 = 121 条）与现库 `prompt-hub.db`（v20：`org_usage_events` 中 `legacy_table IS NOT NULL` = 121 条）完全一致，零丢失
+  - 真机热唤起实测：`pnpm bench:hotkey-wake` 通过（n=50，P50 `17.254 ms` / P95 `69.750 ms` ≤ 200ms，`NSPanel isa-swizzle` 正常激活无降级）
 
 ## In Progress
 
@@ -23,9 +28,9 @@
 
 ### M3 收口与发版（以 issue #63 为准）
 
-1. **配置 `Sync organization catalog` 工作流凭据与变量**（目前定时任务每次 19s 失败，`GH_TOKEN` 为空）：在仓库 Settings → Secrets and variables → Actions 补齐 Secrets `ORG_REPO_TOKEN`（对私有仓库 `HuiW86/prompt-hub-org` 有 Contents 读写权限）、`NOTION_TOKEN`，以及 Variables `NOTION_ROLES_DATA_SOURCE_ID`、`NOTION_PROMPTS_DATA_SOURCE_ID`（明细见 `scripts/org-catalog/README.md`），然后手动 `workflow_dispatch` 验绿
-2. 审核/处理 open PR #68（M2 信息架构交付包）并补齐 issue #63 上已达成的 M3 进度勾选
-3. M3 发版前真机验收：在真实 0.3.1 库快照上核验使用记录迁移条数、新界面唤起首帧与自动更新升级，随后打新版本 tag 发版
+1. **拍板 M3 发版版本号并打 tag 发布**（0.3.1 → `0.4.0` 推荐 / `1.0.0`），写好 `docs/release-notes/vX.Y.Z.md`，走 `release.yml` 审批签发 draft release 并在真机验收自动更新升级
+2. **配置 `Sync organization catalog` 工作流凭据与变量**（目前定时任务每次 19s 失败，`GH_TOKEN` 为空）：在仓库 Settings → Secrets and variables → Actions 补齐 Secrets `ORG_REPO_TOKEN`、`NOTION_TOKEN`，以及 Variables `NOTION_ROLES_DATA_SOURCE_ID`、`NOTION_PROMPTS_DATA_SOURCE_ID`（明细见 `scripts/org-catalog/README.md`），然后手动 `workflow_dispatch` 验绿
+3. 审核/处理 open PR #68（M2 信息架构交付包）并补齐 issue #63 上已达成的 M3 进度勾选
 
 ### M4（内容与角色插件）
 
@@ -34,9 +39,7 @@
 
 ### 基础设施旧账（重构后仍有效，编号沿用旧账）
 
-20. **Developer ID 证书 2027-02-01 到期**，M3 发版前必须关注续期，加日历提醒
-10. `.github/workflows/ci.yml` 的 bench-c1 仍是 `continue-on-error: true`——C1 在 CI 上不设防；M3 新界面上线前改为阻断
-56. swizzle 降级加 CI 闸门：`bench/hotkey-wake.bench.mjs` 只转发 stderr，不判 `isa-swizzle skipped`
+20. **Developer ID 证书 2027-02-01 到期**，发版后须安排续期并加日历提醒
 57. 升 tao 须复核 `src-tauri/src/macos.rs` 的 ivar 镜像
 5. 发布收尾：`latest.json` 最低版本字段；`release-signing` 环境 secret 作用域
 45. （低优先）G6 未验：1 MiB 日志滚动是否真保留一份；每小时后台线程跨休眠的每日排期
@@ -63,8 +66,11 @@
 
 ## Verify
 
-- CI（`ci` workflow，run `47754219981`，`main` @ `77a7a4a` / PR #78）全绿：
-  - 前端 `pnpm test` → 10 文件 / 86 条 passed
-  - Rust `cargo test --workspace` → 22 条 passed
-- `pnpm exec vitest run scripts/doc-governance` → 0 error（2026-12-07）
-- `Sync organization catalog`（run `47775786011`）→ 失败（缺 `ORG_REPO_TOKEN` 等 Actions 凭据与变量，见 Next Actions #1）
+- 本地全量质量与真机门禁（2026-12-07）：
+  - `pnpm lint` + `pnpm exec prettier --check .` → 0 error
+  - `pnpm test` → **11 文件 / 90 条** passed（含 `bench/hotkey-wake.test.ts` 4 条、`scripts/doc-governance` 2 条）
+  - `pnpm build` → `tsc` + `vite build` passed
+  - `cargo fmt --check` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace` → **22 条** passed
+  - `pnpm bench:hotkey-wake` → n=50，P50 `17.254 ms` / P95 `69.750 ms`（≤ 200ms），`NSPanel isa-swizzle` active
+  - 真实库迁移核验 → `pre-migrate-1796580018.db` 121 条 === 现库 `org_usage_events` 已归档 121 条
+- `Sync organization catalog`（run `47775786011`）→ 失败（缺 `ORG_REPO_TOKEN` 等 Actions 凭据与变量，见 Next Actions #2）

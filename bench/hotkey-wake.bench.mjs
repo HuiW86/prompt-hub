@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { C1_BUDGET_MS, evaluateWakeBench } from "./hotkey-wake-gate.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(__dirname, "..");
@@ -23,9 +24,6 @@ const SRC_TAURI = resolve(REPO, "src-tauri");
 const BINARY = resolve(SRC_TAURI, "target/debug/prompt-hub");
 const BUILD_TIMEOUT_MS = 300_000;
 const RUN_TIMEOUT_MS = 60_000;
-// Constitution C1: 主形态唤起 ≤ 200ms P95. Exceeding it exits non-zero so
-// this script can gate CI / pre-release checks, not just print a verdict.
-const C1_BUDGET_MS = 200;
 
 // The binary resolves its database through Tauri's app_data_dir(), which on
 // macOS is $HOME/Library/Application Support/<identifier> — so a bench run
@@ -68,6 +66,7 @@ function runAndCollect(home) {
     });
     const samples = [];
     let buf = "";
+    let stderrText = "";
     let done = false;
     const timer = setTimeout(() => {
       if (!done) {
@@ -100,6 +99,7 @@ function runAndCollect(home) {
       }
     });
     proc.stderr.on("data", (chunk) => {
+      stderrText += chunk.toString("utf8");
       process.stderr.write(chunk);
     });
     proc.on("exit", (code) => {
@@ -108,54 +108,61 @@ function runAndCollect(home) {
         rejectP(new Error(`no samples collected (exit code ${code})`));
         return;
       }
-      resolveP(samples);
+      resolveP({ samples, stderrText });
     });
   });
-}
-
-function percentile(sorted, p) {
-  if (sorted.length === 0) return NaN;
-  const idx = Math.ceil((p / 100) * sorted.length) - 1;
-  return sorted[Math.max(0, Math.min(sorted.length - 1, idx))];
 }
 
 async function main() {
   build();
   const home = makeSandboxHome();
   console.log(`spawn ${BINARY} (auto-cycle bench mode, HOME=${home}) …`);
-  let samples;
+  let run;
   try {
-    samples = await runAndCollect(home);
+    run = await runAndCollect(home);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-  const ms = samples.map((us) => us / 1000);
-  const sorted = [...ms].sort((a, b) => a - b);
-  const mean = ms.reduce((s, x) => s + x, 0) / ms.length;
-  const p50 = percentile(sorted, 50);
-  const p95 = percentile(sorted, 95);
-  const p99 = percentile(sorted, 99);
-  const overBudget = p95 > C1_BUDGET_MS;
-  const verdict = overBudget
+  const result = evaluateWakeBench({
+    samplesUs: run.samples,
+    stderrText: run.stderrText,
+    budgetMs: C1_BUDGET_MS,
+  });
+  const verdict = result.overBudget
     ? "✗ OVER BUDGET"
     : "✓ within constitution C1 200ms budget";
+  const swizzleVerdict =
+    result.swizzleDegradations.length > 0
+      ? "✗ NSPanel isa-swizzle degraded (fallback triggered)"
+      : "✓ NSPanel isa-swizzle active (no degradation detected)";
   console.log("");
   console.log(
     "hotkey-wake results (fit_to_active_monitor + show() + focus + wake emit (Rust wake path)):",
   );
-  console.log(`  n      = ${ms.length}`);
-  console.log(`  mean   = ${mean.toFixed(3)} ms`);
-  console.log(`  p50    = ${p50.toFixed(3)} ms`);
-  console.log(`  p95    = ${p95.toFixed(3)} ms`);
-  console.log(`  p99    = ${p99.toFixed(3)} ms`);
+  console.log(`  n      = ${result.n}`);
+  console.log(`  mean   = ${result.mean.toFixed(3)} ms`);
+  console.log(`  p50    = ${result.p50.toFixed(3)} ms`);
+  console.log(`  p95    = ${result.p95.toFixed(3)} ms`);
+  console.log(`  p99    = ${result.p99.toFixed(3)} ms`);
   console.log(`  ${verdict}`);
+  console.log(`  ${swizzleVerdict}`);
   console.log(
     "  caveat: excludes OS global-shortcut dispatch (~10ms per M0-3 baseline).",
   );
-  if (overBudget) {
+  if (result.overBudget) {
     console.error(
-      `hotkey-wake P95 ${p95.toFixed(3)} ms exceeds the C1 budget of ${C1_BUDGET_MS} ms`,
+      `hotkey-wake P95 ${result.p95.toFixed(3)} ms exceeds the C1 budget of ${C1_BUDGET_MS} ms`,
     );
+  }
+  if (result.swizzleDegradations.length > 0) {
+    console.error(
+      `macOS NSPanel isa-swizzle degraded (${result.swizzleDegradations.length} occurrence(s)):`,
+    );
+    for (const line of result.swizzleDegradations) {
+      console.error(`  ${line}`);
+    }
+  }
+  if (!result.ok) {
     process.exit(1);
   }
 }

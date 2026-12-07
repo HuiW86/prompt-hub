@@ -6,9 +6,9 @@
 #   up to ~10 min while actually running for ~5. Hence:
 #   - frontend runs on ubuntu-latest: lint / prettier / vitest (jsdom) / vite
 #     build have no macOS dependency.
-#   - bench-c1 runs only on push to main (and manual dispatch), not on PRs.
-#     It is non-blocking anyway (see the job comment); the enforced C1 gate is
-#     the local `pnpm bench:hotkey-wake`.
+#   - bench-c1 runs only on push to main (and manual dispatch), not on PRs,
+#     to keep macOS runner concurrency lean while still blocking regressions on
+#     main (P95 ≤ 200ms + no NSPanel isa-swizzle degradation).
 #   - rust stays on macOS (macos-private-api, objc / AppKit code paths).
 #
 # Style mirrors release.yml:
@@ -83,34 +83,24 @@ jobs:
       - run: cargo clippy --workspace --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
       - run: cargo test --workspace --manifest-path src-tauri/Cargo.toml
 
-  # ── Job 3: bench-c1 — automated constitution C1 gate (唤起 ≤200ms P95). ──────
+  # ── Job 3: bench-c1 — automated constitution C1 + swizzle gate. ────────────
   # Builds src-tauri with `--features bench`, spawns the binary (auto-cycles
-  # show/hide), and asserts the hotkey-wake P95 stays within the 200ms budget.
-  # The bench script exits non-zero when P95 > 200ms, so its exit code IS the
-  # gate — no extra assertion step needed.
+  # show/hide), and asserts two invariants:
+  #   1. Constitution C1: hotkey-wake P95 ≤ 200ms.
+  #   2. macOS NSPanel isa-swizzle did not degrade (`isa-swizzle skipped`).
+  # The bench script exits non-zero when either check fails, so its exit code
+  # IS the blocking gate.
   #
-  # CONFIRMED 2026-07-12 (first CI runs 29196232109 / 29196390026): the risk
-  # below is real — the runner's headless session yields "no samples collected
-  # (exit code null)", i.e. the Tauri window never comes up. The job is kept
-  # visible but non-blocking (continue-on-error) so a future runner fix can
-  # re-arm it; the enforced C1 gate remains `pnpm bench:hotkey-wake` on a real
-  # machine, whose exit code turns red locally when P95 > 200ms.
+  # Historical note: macos-14 used to yield "no samples collected" in headless
+  # CI (2026-07-12), so this job was temporarily non-blocking. After moving to
+  # macos-15 it consistently collects samples (~5ms P95, e.g. run 47754219981),
+  # so `continue-on-error` was removed for M3 release hardening (2026-12-07).
   #
-  # RISK (confirmed above): the bench spawns a real Tauri window and
-  # calls show()+set_focus(). GitHub's macOS runner is headless-ish (no
-  # attached display / login session); Tauri window creation or the CGWindow
-  # path may fail there even though it passes on developer machines. If this
-  # job fails with a window/display error rather than a P95-over-budget error,
-  # that is the environment limitation, not a real C1 regression — treat it as
-  # a signal to investigate the runner, not to block the PR reflexively.
-  #
-  # Not run on pull_request: it would take a scarce macOS slot on every PR for
-  # a check that cannot block. A skipped job reports as success, so this does
-  # not leave a pending status if it is ever made a required check.
+  # Not run on pull_request to conserve macOS runner concurrency; runs on every
+  # push to main and on workflow_dispatch.
   bench-c1:
     if: github.event_name != 'pull_request'
     runs-on: macos-15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
