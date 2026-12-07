@@ -1,0 +1,741 @@
+import { createHash } from "node:crypto";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+export type RoleItem = {
+  id: string;
+  name: string;
+  systemPrompt: string;
+  category: string;
+  url: string;
+  raci: Record<string, string>;
+};
+
+export type PromptItem = {
+  id: string;
+  title: string;
+  body: string;
+  whenToUse: string;
+  phase: string | null;
+  roleIds: string[];
+  url: string;
+};
+
+export type SkillItem = {
+  id: string;
+  title: string;
+  roleId: string;
+  summary: string;
+  body: string;
+  url: string;
+};
+
+export type DeliverableItem = {
+  id: string;
+  title: string;
+  roleId: string;
+  stageId: string;
+  summary: string;
+  body: string;
+  url: string;
+};
+
+export type StageItem = {
+  id: string;
+  title: string;
+  summary: string;
+  body: string;
+  url: string;
+};
+
+export type GateItem = {
+  id: string;
+  title: string;
+  stageId: string;
+  summary: string;
+  body: string;
+  url: string;
+};
+
+export type OrgCatalog = {
+  roles: RoleItem[];
+  prompts: PromptItem[];
+  skills: SkillItem[];
+  deliverables: DeliverableItem[];
+  stages: StageItem[];
+  gates: GateItem[];
+};
+
+export type BuildOptions = {
+  roles?: string[];
+  includePlaceholders?: boolean;
+  marketplaceName?: string;
+  ownerName?: string;
+};
+
+export type GeneratedFile = {
+  path: string;
+  content: string;
+};
+
+export type PluginSummary = {
+  slug: string;
+  roleId: string;
+  roleName: string;
+  category: string;
+  skillCount: number;
+  promptCount: number;
+  stageCount: number;
+  deliverableCount: number;
+};
+
+export type SkippedRole = {
+  roleId: string;
+  roleName: string;
+  reason: "human" | "placeholder" | "filtered";
+};
+
+export type BuildResult = {
+  generation: string;
+  files: GeneratedFile[];
+  plugins: PluginSummary[];
+  skipped: SkippedRole[];
+};
+
+const KNOWN_ROLE_SLUGS: Record<string, string> = {
+  产品经理: "product-manager",
+  架构师: "system-architect",
+  工程师: "software-engineer",
+  QA: "qa-engineer",
+  市场分析师: "market-analyst",
+  技术专家: "staff-engineer",
+  "产品 UI 设计助理": "ui-design-assistant",
+  首席思想架构师: "chief-thought-architect",
+  "Paperclip 平台专家": "paperclip-expert",
+  真我: "true-self",
+  "SEO 数字员工": "seo-specialist",
+  安全专家: "security-engineer",
+  流程经理: "process-manager",
+  运营客服: "operations-support",
+  DevOps: "devops",
+  经营管理: "business-ops",
+  可用性评审员: "usability-reviewer",
+  "IT 运维助理": "it-ops-assistant",
+};
+
+const RACI_LABELS: Record<string, string> = {
+  R: "主责 (R)",
+  A: "批准 (A)",
+  C: "协作 (C)",
+  I: "知会 (I)",
+};
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const json = (data: unknown) => `${JSON.stringify(data, null, 2)}\n`;
+const canonicalId = (id: string) => id.replace(/-/g, "").toLowerCase();
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function asRawString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === "string" && !!item.trim())
+    .map(canonicalId);
+}
+
+function parseRows(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  const rec = asRecord(raw);
+  if (rec && Array.isArray(rec.rows)) return rec.rows;
+  return [];
+}
+
+async function readJsonOptional(filePath: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(filePath, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
+  const [
+    rolesRaw,
+    promptsRaw,
+    skillsRaw,
+    deliverablesRaw,
+    stagesRaw,
+    gatesRaw,
+  ] = await Promise.all([
+    readJsonOptional(join(catalogDir, "roles.json")),
+    readJsonOptional(join(catalogDir, "prompts.json")),
+    readJsonOptional(join(catalogDir, "skills.json")),
+    readJsonOptional(join(catalogDir, "deliverables.json")),
+    readJsonOptional(join(catalogDir, "stages.json")),
+    readJsonOptional(join(catalogDir, "gates.json")),
+  ]);
+
+  const roles: RoleItem[] = [];
+  for (const item of parseRows(rolesRaw)) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const props = asRecord(rec.properties);
+    const id = canonicalId(asString(rec.id));
+    const name = props ? asString(props["名称"]) : asString(rec.title);
+    if (!id || !name) continue;
+    const raciRaw = asRecord(rec.raci) ?? {};
+    const raci: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raciRaw)) {
+      if (typeof v === "string" && v.trim()) raci[canonicalId(k)] = v.trim();
+    }
+    roles.push({
+      id,
+      name,
+      systemPrompt: props
+        ? asRawString(props["系统提示词"]).trim()
+        : asRawString(rec.body).trim(),
+      category: props ? asString(props["分类"]) : asString(rec.category),
+      url: asString(rec.url),
+      raci,
+    });
+  }
+
+  const prompts: PromptItem[] = [];
+  for (const item of parseRows(promptsRaw)) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const props = asRecord(rec.properties);
+    const id = canonicalId(asString(rec.id));
+    const title = props ? asString(props["名称"]) : asString(rec.title);
+    const body = props ? asRawString(props["正文"]) : asRawString(rec.body);
+    if (!id || !title || !body.trim()) continue;
+    const phaseRaw = props ? props["环节"] : rec.phase;
+    prompts.push({
+      id,
+      title,
+      body,
+      whenToUse: props ? asString(props["什么时候用"]) : asString(rec.summary),
+      phase:
+        typeof phaseRaw === "string" && phaseRaw.trim()
+          ? phaseRaw.trim()
+          : null,
+      roleIds: props
+        ? asStringArray(props["角色"])
+        : asStringArray(rec.roleIds),
+      url: asString(rec.url),
+    });
+  }
+
+  const skills: SkillItem[] = [];
+  for (const item of parseRows(skillsRaw)) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const id = canonicalId(asString(rec.id));
+    const title = asString(rec.title);
+    if (!id || !title) continue;
+    skills.push({
+      id,
+      title,
+      roleId: canonicalId(asString(rec.roleId)),
+      summary: asString(rec.summary),
+      body: asRawString(rec.body).trim(),
+      url: asString(rec.url),
+    });
+  }
+
+  const deliverables: DeliverableItem[] = [];
+  for (const item of parseRows(deliverablesRaw)) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const id = canonicalId(asString(rec.id));
+    const title = asString(rec.title);
+    if (!id || !title) continue;
+    deliverables.push({
+      id,
+      title,
+      roleId: canonicalId(asString(rec.roleId)),
+      stageId: canonicalId(asString(rec.stageId)),
+      summary: asString(rec.summary),
+      body: asRawString(rec.body).trim(),
+      url: asString(rec.url),
+    });
+  }
+
+  const stages: StageItem[] = [];
+  for (const item of parseRows(stagesRaw)) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const id = canonicalId(asString(rec.id));
+    const title = asString(rec.title);
+    if (!id || !title) continue;
+    stages.push({
+      id,
+      title,
+      summary: asString(rec.summary),
+      body: asRawString(rec.body).trim(),
+      url: asString(rec.url),
+    });
+  }
+
+  const gates: GateItem[] = [];
+  for (const item of parseRows(gatesRaw)) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const id = canonicalId(asString(rec.id));
+    const title = asString(rec.title);
+    if (!id || !title) continue;
+    gates.push({
+      id,
+      title,
+      stageId: canonicalId(asString(rec.stageId)),
+      summary: asString(rec.summary),
+      body: asRawString(rec.body).trim(),
+      url: asString(rec.url),
+    });
+  }
+
+  return { roles, prompts, skills, deliverables, stages, gates };
+}
+
+function toKebabAscii(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function uniqueSlug(
+  preferred: string,
+  prefix: string,
+  id: string,
+  used: Set<string>,
+): string {
+  const shortId = id.slice(0, 8);
+  const base = toKebabAscii(preferred) || `${prefix}-${shortId}`;
+  let candidate =
+    base.slice(0, 48).replace(/-+$/g, "") || `${prefix}-${shortId}`;
+  if (used.has(candidate)) {
+    candidate = `${candidate.slice(0, 39).replace(/-+$/g, "")}-${shortId}`;
+  }
+  used.add(candidate);
+  return candidate;
+}
+
+function isHumanRole(role: RoleItem): boolean {
+  return (
+    role.systemPrompt.includes("不生成角色插件") ||
+    role.systemPrompt.includes("人，不是数字员工") ||
+    role.name.includes("组织负责人")
+  );
+}
+
+function isPlaceholderRole(role: RoleItem): boolean {
+  return (
+    role.systemPrompt.startsWith("占位") ||
+    role.systemPrompt.includes("内容待填")
+  );
+}
+
+function yamlQuote(value: string): string {
+  return JSON.stringify(value.replace(/\s+/g, " ").trim());
+}
+
+function oneLineDescription(primary: string, fallback: string): string {
+  const clean = primary
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find(Boolean);
+  const text = clean || fallback;
+  return text.length > 160 ? `${text.slice(0, 157)}...` : text;
+}
+
+function buildFlowPositionSection(
+  role: RoleItem,
+  stagesById: Map<string, StageItem>,
+  gatesByStageId: Map<string, GateItem>,
+  roleDeliverables: DeliverableItem[],
+): string {
+  const stageEntries = Object.entries(role.raci)
+    .map(([stageId, code]) => ({
+      stageId,
+      code,
+      stage: stagesById.get(stageId),
+    }))
+    .sort((a, b) =>
+      compare(a.stage?.title ?? a.stageId, b.stage?.title ?? b.stageId),
+    );
+
+  const lines: string[] = ["## 我在流程中的位置", ""];
+
+  if (stageEntries.length === 0) {
+    lines.push("流程分工（RACI）待补充。");
+  } else {
+    lines.push("### 阶段分工（RACI）", "");
+    for (const { stageId, code, stage } of stageEntries) {
+      const label = RACI_LABELS[code] ?? code;
+      const stageTitle = stage?.title ?? stageId;
+      lines.push(`- **${stageTitle}**：${label}`);
+    }
+  }
+
+  if (roleDeliverables.length > 0) {
+    lines.push("", "### 负责交付物", "");
+    for (const item of roleDeliverables) {
+      const stageTitle = stagesById.get(item.stageId)?.title;
+      const prefix = stageTitle ? `[${stageTitle}] ` : "";
+      lines.push(
+        `- **${prefix}${item.title}**${item.summary ? ` — ${item.summary}` : ""}`,
+      );
+    }
+  }
+
+  const responsibleStages = stageEntries.filter(
+    (entry) => entry.code === "R" || entry.code === "A",
+  );
+  const relevantGates = responsibleStages
+    .map((entry) => gatesByStageId.get(entry.stageId))
+    .filter((gate): gate is GateItem => Boolean(gate));
+
+  if (relevantGates.length > 0) {
+    lines.push("", "### 需通过的出口门", "");
+    for (const gate of relevantGates) {
+      lines.push(`#### ${gate.title}`, "");
+      lines.push(gate.body || gate.summary || "门标准待补充。");
+      lines.push("");
+    }
+  }
+
+  return lines.join("\n").trimEnd();
+}
+
+function renderAgentMarkdown(
+  slug: string,
+  role: RoleItem,
+  flowPosition: string,
+): string {
+  const description = oneLineDescription(
+    role.systemPrompt,
+    `${role.name} 角色代理`,
+  );
+  const parts = [
+    "---",
+    `name: ${slug}`,
+    `description: ${yamlQuote(description)}`,
+    "---",
+    "",
+    `# ${role.name}`,
+    "",
+    role.systemPrompt || "系统提示词待补充。",
+    "",
+    flowPosition,
+  ];
+  if (role.url) {
+    parts.push("", `> Notion 源页面：${role.url}`);
+  }
+  return `${parts.join("\n")}\n`;
+}
+
+function renderSkillMarkdown(skillSlug: string, skill: SkillItem): string {
+  const description = oneLineDescription(
+    skill.summary || skill.body,
+    skill.title,
+  );
+  const parts = [
+    "---",
+    `name: ${skillSlug}`,
+    `description: ${yamlQuote(description)}`,
+    "---",
+    "",
+    `# ${skill.title}`,
+    "",
+    skill.body || skill.summary || "技能正文待补充。",
+  ];
+  if (skill.url) {
+    parts.push("", `> Notion 源页面：${skill.url}`);
+  }
+  return `${parts.join("\n")}\n`;
+}
+
+function renderPromptSkillMarkdown(
+  promptSlug: string,
+  prompt: PromptItem,
+): string {
+  const phasePrefix = prompt.phase ? `[${prompt.phase}] ` : "";
+  const description = oneLineDescription(
+    prompt.whenToUse || `${phasePrefix}${prompt.title}`,
+    `${phasePrefix}${prompt.title}`,
+  );
+  const parts = [
+    "---",
+    `name: ${promptSlug}`,
+    `description: ${yamlQuote(description)}`,
+    "disable-model-invocation: true",
+    "---",
+    "",
+    `# ${prompt.title}`,
+  ];
+  if (prompt.phase || prompt.whenToUse) {
+    parts.push("");
+    if (prompt.phase) parts.push(`- 环节：${prompt.phase}`);
+    if (prompt.whenToUse) parts.push(`- 什么时候用：${prompt.whenToUse}`);
+  }
+  parts.push("", prompt.body.trimEnd());
+  if (prompt.url) {
+    parts.push("", `> Notion 源页面：${prompt.url}`);
+  }
+  return `${parts.join("\n")}\n`;
+}
+
+export function buildOrgPlugins(
+  catalog: OrgCatalog,
+  options: BuildOptions = {},
+): BuildResult {
+  const marketplaceName = options.marketplaceName ?? "prompt-hub-org";
+  const ownerName = options.ownerName ?? "HuiW86";
+  const roleFilter = options.roles?.length
+    ? new Set(options.roles.map((r) => r.trim().toLowerCase()).filter(Boolean))
+    : null;
+
+  const stagesById = new Map(catalog.stages.map((s) => [s.id, s]));
+  const gatesByStageId = new Map(catalog.gates.map((g) => [g.stageId, g]));
+
+  const sortedRoles = [...catalog.roles].sort((a, b) => compare(a.id, b.id));
+  const usedRoleSlugs = new Set<string>();
+  const files: GeneratedFile[] = [];
+  const plugins: PluginSummary[] = [];
+  const skipped: SkippedRole[] = [];
+
+  const marketplacePlugins: Array<{
+    name: string;
+    source: string;
+    description: string;
+    version: string;
+    category?: string;
+  }> = [];
+
+  for (const role of sortedRoles) {
+    if (isHumanRole(role)) {
+      skipped.push({ roleId: role.id, roleName: role.name, reason: "human" });
+      continue;
+    }
+
+    const preferredSlug = KNOWN_ROLE_SLUGS[role.name] ?? role.name;
+    const roleSlug = uniqueSlug(preferredSlug, "role", role.id, usedRoleSlugs);
+
+    if (
+      roleFilter &&
+      !roleFilter.has(role.name.toLowerCase()) &&
+      !roleFilter.has(roleSlug.toLowerCase()) &&
+      !roleFilter.has(role.id)
+    ) {
+      skipped.push({
+        roleId: role.id,
+        roleName: role.name,
+        reason: "filtered",
+      });
+      continue;
+    }
+
+    if (!options.includePlaceholders && isPlaceholderRole(role)) {
+      skipped.push({
+        roleId: role.id,
+        roleName: role.name,
+        reason: "placeholder",
+      });
+      continue;
+    }
+
+    const roleSkills = catalog.skills
+      .filter((s) => s.roleId === role.id)
+      .sort((a, b) => compare(a.id, b.id));
+    const rolePrompts = catalog.prompts
+      .filter((p) => p.roleIds.includes(role.id))
+      .sort((a, b) => compare(a.id, b.id));
+    const roleDeliverables = catalog.deliverables
+      .filter((d) => d.roleId === role.id)
+      .sort((a, b) => compare(a.id, b.id));
+
+    const description = oneLineDescription(
+      role.systemPrompt,
+      `${role.name} 角色插件`,
+    );
+    const pluginRoot = `plugins/${roleSlug}`;
+
+    files.push({
+      path: `${pluginRoot}/.claude-plugin/plugin.json`,
+      content: json({
+        name: roleSlug,
+        version: "0.1.0",
+        description,
+        author: { name: ownerName },
+      }),
+    });
+
+    const flowPosition = buildFlowPositionSection(
+      role,
+      stagesById,
+      gatesByStageId,
+      roleDeliverables,
+    );
+    files.push({
+      path: `${pluginRoot}/agents/${roleSlug}.md`,
+      content: renderAgentMarkdown(roleSlug, role, flowPosition),
+    });
+
+    const usedSkillSlugs = new Set<string>();
+    for (const skill of roleSkills) {
+      const skillSlug = uniqueSlug(
+        skill.title,
+        "skill",
+        skill.id,
+        usedSkillSlugs,
+      );
+      files.push({
+        path: `${pluginRoot}/skills/${skillSlug}/SKILL.md`,
+        content: renderSkillMarkdown(skillSlug, skill),
+      });
+    }
+
+    for (const prompt of rolePrompts) {
+      const promptSlug = uniqueSlug(
+        prompt.title,
+        "prompt",
+        prompt.id,
+        usedSkillSlugs,
+      );
+      files.push({
+        path: `${pluginRoot}/skills/${promptSlug}/SKILL.md`,
+        content: renderPromptSkillMarkdown(promptSlug, prompt),
+      });
+    }
+
+    const entry: {
+      name: string;
+      source: string;
+      description: string;
+      version: string;
+      category?: string;
+    } = {
+      name: roleSlug,
+      source: `./${pluginRoot}`,
+      description,
+      version: "0.1.0",
+    };
+    if (role.category) entry.category = role.category;
+    marketplacePlugins.push(entry);
+
+    plugins.push({
+      slug: roleSlug,
+      roleId: role.id,
+      roleName: role.name,
+      category: role.category,
+      skillCount: roleSkills.length,
+      promptCount: rolePrompts.length,
+      stageCount: Object.keys(role.raci).length,
+      deliverableCount: roleDeliverables.length,
+    });
+  }
+
+  marketplacePlugins.sort((a, b) => compare(a.name, b.name));
+  plugins.sort((a, b) => compare(a.slug, b.slug));
+
+  const generation = createHash("sha256")
+    .update(
+      json(
+        files
+          .slice()
+          .sort((a, b) => compare(a.path, b.path))
+          .map((f) => [f.path, f.content]),
+      ),
+    )
+    .digest("hex");
+
+  files.push({
+    path: ".claude-plugin/marketplace.json",
+    content: json({
+      name: marketplaceName,
+      owner: { name: ownerName },
+      metadata: {
+        description:
+          "AI 组织角色插件市场（由 prompt-hub 从 Notion 目录自动生成，请勿手改）",
+        version: "0.1.0",
+        generation,
+      },
+      plugins: marketplacePlugins,
+    }),
+  });
+
+  files.push({
+    path: "plugins/README.md",
+    content: [
+      "# AI 组织角色插件（自动生成）",
+      "",
+      "本目录由 `prompt-hub` 的 `pnpm org:plugins` 从 `catalog/` 自动生成，请勿手工修改。",
+      "",
+      `当前共生成 **${plugins.length}** 个角色插件（generation: \`${generation.slice(0, 12)}\`）：`,
+      "",
+      ...plugins.map(
+        (p) =>
+          `- \`${p.slug}\`（${p.roleName}）：1 agent / ${p.skillCount} skills / ${p.promptCount} commands`,
+      ),
+      "",
+    ].join("\n"),
+  });
+
+  files.sort((a, b) => compare(a.path, b.path));
+
+  return { generation, files, plugins, skipped };
+}
+
+export async function writeOrgPlugins(
+  catalogDir: string,
+  outDir: string,
+  options: BuildOptions = {},
+): Promise<BuildResult> {
+  const catalog = await loadOrgCatalog(catalogDir);
+  const result = buildOrgPlugins(catalog, options);
+
+  await mkdir(outDir, { recursive: true });
+  const staged = await mkdtemp(join(outDir, ".plugins-stage-"));
+  try {
+    for (const file of result.files) {
+      const target = join(staged, file.path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, file.content, "utf8");
+    }
+
+    await mkdir(join(outDir, ".claude-plugin"), { recursive: true });
+    await rename(
+      join(staged, ".claude-plugin", "marketplace.json"),
+      join(outDir, ".claude-plugin", "marketplace.json"),
+    );
+
+    const destPlugins = join(outDir, "plugins");
+    await rm(destPlugins, { recursive: true, force: true });
+    await rename(join(staged, "plugins"), destPlugins);
+  } finally {
+    await rm(staged, { recursive: true, force: true });
+  }
+
+  return result;
+}

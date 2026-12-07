@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "bench:cold-start": "node bench/cold-start.bench.mjs",
     "bench:hotkey-wake": "node bench/hotkey-wake.bench.mjs",
-    "org:catalog": "node scripts/org-catalog/cli.ts"
+    "org:catalog": "node scripts/org-catalog/cli.ts",
+    "org:plugins": "node scripts/org-plugins/cli.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

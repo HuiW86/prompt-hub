@@ -1,4 +1,4 @@
-# Handoff — 重构 M3 切换完成，待发版收口（2026-12-07）
+# Handoff — v0.4.0 发版进行中，M4 角色插件生成器 MVP 已落地（2026-12-07）
 
 > 本文件只留「本轮做了什么 + 仍开着的账」。重构入口是 `docs/plans/2026-12-02-refactor-master-plan.md`（v1.1），进度在 issue #63；变更明细在 `docs/design/CHANGELOG.md` 与 git 历史。
 
@@ -19,6 +19,8 @@
   - 本地隔离加固：`vite.config.ts` 与 `eslint.config.js` 排除 `.context/` 缓存目录，避免本地 `pnpm test` / `pnpm lint` 误扫
   - 真实库迁移核验：`backups/pre-migrate-1796580018.db`（v19：`usage_records` 119 + `skill_usage` 2 + `resource_usage` 0 = 121 条）与现库 `prompt-hub.db`（v20：`org_usage_events` 中 `legacy_table IS NOT NULL` = 121 条）完全一致，零丢失
   - 真机热唤起实测：`pnpm bench:hotkey-wake` 通过（n=50，P50 `17.254 ms` / P95 `69.750 ms` ≤ 200ms，`NSPanel isa-swizzle` 正常激活无降级）
+- **M3 `v0.4.0` 发版触发（12/07）**：三处版本号 + `Cargo.lock` 升至 `0.4.0`，新增 `docs/release-notes/v0.4.0.md`，已打 `v0.4.0` tag 触发 `release.yml`（run `47861044223`）
+- **M4 角色插件生成器 MVP（12/07）**：新增 `scripts/org-plugins/`（`generate.ts`、`cli.ts`、`generate.test.ts`、`README.md`）与 `pnpm org:plugins`——按 ADR-039 与总方案 §4 从 `catalog/` 确定性生成 `.claude-plugin/marketplace.json` 与 `plugins/<role-slug>/`（子 agent 含自动拼接的「我在流程中的位置」RACI / 交付物 / 出口门，技能按 `SKILL.md` 输出，提示词按 `disable-model-invocation: true` 输出，自动跳过人类角色与占位角色）；已在真实本机目录试跑通过（全量 14 个角色插件 / 102 文件；首批 3 个核心角色 29 文件）
 
 ## In Progress
 
@@ -28,14 +30,15 @@
 
 ### M3 收口与发版（以 issue #63 为准）
 
-1. **拍板 M3 发版版本号并打 tag 发布**（0.3.1 → `0.4.0` 推荐 / `1.0.0`），写好 `docs/release-notes/vX.Y.Z.md`，走 `release.yml` 审批签发 draft release 并在真机验收自动更新升级
+1. **完成 `v0.4.0` Draft Release 审批与发布**（run `47861044223`）：待双架构 `build` 通过后批准 `release-signing`，核对产物与 `latest.json` 后发布，并在本机验收自动更新升级
 2. **配置 `Sync organization catalog` 工作流凭据与变量**（目前定时任务每次 19s 失败，`GH_TOKEN` 为空）：在仓库 Settings → Secrets and variables → Actions 补齐 Secrets `ORG_REPO_TOKEN`、`NOTION_TOKEN`，以及 Variables `NOTION_ROLES_DATA_SOURCE_ID`、`NOTION_PROMPTS_DATA_SOURCE_ID`（明细见 `scripts/org-catalog/README.md`），然后手动 `workflow_dispatch` 验绿
 3. 审核/处理 open PR #68（M2 信息架构交付包）并补齐 issue #63 上已达成的 M3 进度勾选
 
 ### M4（内容与角色插件）
 
-4. HuiW86 确认「标准变更」候选授权清单（Notion 流程模板「标准变更」的适用任务）
-5. 做深产品经理、架构师、工程师三个角色，按 Stage-Gate 中等版走一次真实交接，并推进角色插件生成
+4. 决定将角色插件写入 `HuiW86/prompt-hub-org` 的范围（首批 3 个核心角色 vs 全量 14 个非占位角色）并接入 `org-catalog.yml`，随后在 Claude Code 中安装验证 `/plugin marketplace add HuiW86/prompt-hub-org`
+5. HuiW86 确认「标准变更」候选授权清单（Notion 流程模板「标准变更」的适用任务）
+6. 做深产品经理、架构师、工程师三个角色，按 Stage-Gate 中等版走一次真实交接
 
 ### 基础设施旧账（重构后仍有效，编号沿用旧账）
 
@@ -68,7 +71,7 @@
 
 - 本地全量质量与真机门禁（2026-12-07）：
   - `pnpm lint` + `pnpm exec prettier --check .` → 0 error
-  - `pnpm test` → **11 文件 / 90 条** passed（含 `bench/hotkey-wake.test.ts` 4 条、`scripts/doc-governance` 2 条）
+  - `pnpm test` → **12 文件 / 93 条** passed（含 `bench/hotkey-wake.test.ts` 4 条、`scripts/org-plugins/generate.test.ts` 3 条、`scripts/doc-governance` 2 条）
   - `pnpm build` → `tsc` + `vite build` passed
   - `cargo fmt --check` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace` → **22 条** passed
   - `pnpm bench:hotkey-wake` → n=50，P50 `17.254 ms` / P95 `69.750 ms`（≤ 200ms），`NSPanel isa-swizzle` active

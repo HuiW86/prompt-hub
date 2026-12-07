@@ -14,6 +14,11 @@ description: prompt-hub 设计文档体系变更日志——记录文档结构�
 
 ---
 
+## 2026-12-07（一）— M4 角色插件生成器 MVP 与 v0.4.0 发版启动
+
+- `新增` `scripts/org-plugins/`（`generate.ts`、`cli.ts`、`generate.test.ts`、`README.md`）与 `pnpm org:plugins`：按 ADR-039 与总方案 §4 从 `catalog/` 确定性生成 Claude Code 插件市场产物（`.claude-plugin/marketplace.json` + `plugins/<role-slug>/`），自动拼接子 agent「我在流程中的位置」（RACI / 交付物 / 出口门），技能按 `SKILL.md` 输出、提示词按 `disable-model-invocation: true` 输出，跳过人类与占位角色
+- `新增` `docs/release-notes/v0.4.0.md`，版本三处同步至 `0.4.0` 并打 `v0.4.0` tag 触发发版流水线
+
 ## 2026-12-07（一）— M3 发版前 CI 门禁与 swizzle 降级加固
 
 - `修改` `.github/workflows/ci.yml`：`bench-c1` 移除 `continue-on-error: true` 转为阻断级门禁（`macos-15` 已稳定跑通），同步守卫宪法 C1（P95 ≤ 200ms）与 macOS `NSPanel isa-swizzle` 非降级（关闭旧账 #10、#56）

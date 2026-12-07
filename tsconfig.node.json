@@ -8,5 +8,9 @@
     "allowSyntheticDefaultImports": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "scripts/org-catalog/*.ts"]
+  "include": [
+    "vite.config.ts",
+    "scripts/org-catalog/*.ts",
+    "scripts/org-plugins/*.ts"
+  ]
 }
