@@ -159,4 +159,18 @@ describe("open in Notion and visible gaps", () => {
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "在 Notion 打开" })).toBeNull();
   });
+
+  it("copies from the HUD preview's primary button and hides the HUD", async () => {
+    render(<Hud />);
+    const field = screen.getByLabelText("搜索组织目录");
+    fireEvent.change(field, { target: { value: "交接" } });
+    await screen.findByRole("option", { name: /交接方案/ });
+    fireEvent.click(
+      within(screen.getByRole("complementary")).getByRole("button", {
+        name: "复制",
+      }),
+    );
+    await waitFor(() => expect(copy).toHaveBeenCalledWith("输出方案交接清单"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("hide_window"));
+  });
 });

@@ -140,8 +140,9 @@ kbd {
   background: var(--org-fill-strong);
 }
 .btn-primary {
-  height: var(--org-control-lg);
-  padding: 0 var(--s-4);
+  height: var(--org-control-xl);
+  padding: 0 var(--s-5);
+  font-weight: var(--w-600);
   background: var(--org-primary);
   color: var(--org-primary-ink);
   box-shadow: var(--org-shadow-1);
@@ -626,19 +627,20 @@ kbd {
 }
 
 /* ---------- Role workbench ---------- */
-/* Zoomed-in role view: takes the whole pane next to the role list, or the
-   whole workspace when opened from the organization matrix. */
+/* Zoomed-in role view: a compact asset list beside an always-on reading
+   pane. It takes the whole pane next to the role list, or the whole
+   workspace when opened from the organization matrix. */
 /* Roles have short names: the switcher list narrows to give the room away. */
 .panes[data-layout="list"][data-workbench] {
   grid-template-columns: var(--org-rail) minmax(0, 1fr);
 }
 .panes[data-workbench] .workbench {
+  display: grid;
   flex: 1;
+  grid-template-columns: minmax(var(--org-list-narrow), 1fr) minmax(0, 1.25fr);
   width: auto;
+  overflow: hidden;
   border-left: 0;
-}
-.workbench-head {
-  gap: var(--s-3);
 }
 .btn-quiet {
   background: transparent;
@@ -651,7 +653,36 @@ kbd {
   background: var(--org-selected);
   color: var(--org-accent-ink);
 }
-.workbench-head .positions {
+
+/* Left: the compact list, scrolling on its own. */
+.bench-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-width: 0;
+  overflow: auto;
+  padding: var(--s-3) var(--s-4) var(--s-6);
+  border-right: var(--hairline) solid var(--org-line-soft);
+}
+.bench-identity {
+  display: grid;
+  gap: var(--s-2);
+}
+.bench-identity .detail-bar {
+  margin-right: calc(-1 * var(--s-1));
+}
+.bench-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.bench-title h1 {
+  min-width: 0;
+  font-size: var(--t-20);
+}
+.bench-identity .positions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1-5);
@@ -672,46 +703,26 @@ kbd {
   padding: var(--s-half) var(--s-2);
   font-size: var(--t-12);
 }
-.system-prompt {
-  display: grid;
-  justify-items: start;
-  gap: var(--s-1);
-}
-.system-prompt pre {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: var(--org-reading-max);
-}
-.system-prompt pre[data-clamped] {
-  max-height: 11em;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, black 70%, transparent);
-}
-.workbench-body {
-  display: grid;
-  gap: var(--s-6);
-  padding: var(--s-5) var(--s-6) var(--s-8);
-}
-.asset-group {
+.bench-group {
   display: grid;
   align-content: start;
-  gap: var(--s-2-5);
+  gap: var(--s-2);
   min-width: 0;
 }
-.asset-group h3 {
+.bench-group h3 {
   display: flex;
   align-items: center;
   gap: var(--s-1-5);
   margin: 0;
-  font-size: var(--t-15);
+  color: var(--org-muted);
+  font-size: var(--t-13);
   font-weight: var(--w-600);
 }
-.asset-group h3 svg {
-  width: var(--org-icon-md);
-  height: var(--org-icon-md);
-  color: var(--org-muted);
+.bench-group h3 svg {
+  width: var(--org-icon-sm);
+  height: var(--org-icon-sm);
 }
-.asset-group h3 .count {
+.bench-group h3 .count {
   margin-left: 0;
 }
 .filter-chips {
@@ -753,94 +764,127 @@ kbd {
 .filter-chip[aria-pressed="true"] .count {
   color: inherit;
 }
-.asset-grid {
+.rows {
   display: grid;
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(min(100%, var(--org-list-narrow)), 1fr)
-  );
-  gap: var(--s-2);
+  gap: var(--s-half);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.asset-columns {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, var(--org-list-narrow)), 1fr)
-  );
-  gap: var(--s-6) var(--s-4);
-}
-.asset-columns .asset-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-.asset {
-  display: grid;
-  align-content: start;
-  gap: var(--s-1-5);
-  min-width: 0;
-  padding: var(--s-3);
-  border-radius: var(--r-8);
-  background: var(--org-fill-subtle);
-  box-shadow: inset 0 0 0 var(--hairline) var(--org-line-soft);
-}
-.asset-title {
+.row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--s-2);
   min-width: 0;
+  padding: var(--s-1) var(--s-1) var(--s-1) 0;
+  border-radius: var(--r-6);
+  transition: background-color var(--d-fast) var(--ease-out);
 }
-.asset-title:disabled {
-  opacity: 1;
+.row:hover {
+  background: var(--org-fill);
 }
-.asset-title strong {
+.row[data-active] {
+  background: var(--org-selected);
+}
+.row-main {
+  display: grid;
+  flex: 1;
+  gap: var(--s-half);
+  min-width: 0;
+  padding: var(--s-1) var(--s-2-5);
+}
+.row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1-5);
+  min-width: 0;
+}
+.row-title strong {
   overflow: hidden;
   font-weight: var(--w-600);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.asset-title svg {
-  width: var(--org-icon-sm);
-  height: var(--org-icon-sm);
-  color: var(--org-faint);
-  transition:
-    transform var(--d-fast) var(--ease-out),
-    color var(--d-fast) var(--ease-out);
+.row-title .chip {
+  flex: none;
 }
-.asset-title:not(:disabled):hover svg {
-  color: var(--org-ink);
-}
-.asset-title[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
-.asset-summary {
-  display: -webkit-box;
+.row-summary {
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   color: var(--org-muted);
   font-size: var(--t-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.asset pre {
-  padding: var(--s-2) var(--s-2-5);
-  border-radius: var(--r-6);
-  background: var(--org-reading);
-  font-size: var(--t-13);
-  line-height: var(--lh-read);
-}
-.asset-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--s-1);
-  margin-top: var(--s-half);
-}
-.asset-actions .btn {
-  height: var(--org-control);
+/* A labelled, roomy copy target on every row; it lights up with the row. */
+.btn-row-copy {
+  flex: none;
+  height: var(--org-control-lg);
+  padding: 0 var(--s-3);
   background: var(--org-paper);
   box-shadow: inset 0 0 0 var(--hairline) var(--org-line);
 }
-.asset-actions .btn[data-done] {
-  background: var(--org-selected);
+.row:hover .btn-row-copy,
+.row[data-active] .btn-row-copy,
+.btn-row-copy:focus-visible {
+  background: var(--org-primary);
   box-shadow: none;
+  color: var(--org-primary-ink);
+}
+.row .btn-row-copy:hover:not(:disabled) {
+  background: var(--org-primary-hover);
+}
+.row .btn-row-copy[data-done] {
+  background: var(--org-selected-strong);
+  box-shadow: none;
+  color: var(--org-accent-ink);
+}
+
+/* Right: the reading pane. Its header (title + big copy) stays pinned while
+   the body scrolls under it. */
+.bench-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: auto;
+  background: var(--org-paper);
+}
+.preview-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4) var(--s-5) var(--s-3);
+  border-bottom: var(--hairline) solid var(--org-line-soft);
+  background: var(--org-paper);
+}
+.preview-head h2 {
+  font-size: var(--t-17);
+  line-height: var(--lh-tight);
+}
+.preview-head .lead {
+  font-size: var(--t-13);
+}
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding-top: var(--s-1);
+}
+.btn-copy-main {
+  height: var(--org-control-xl);
+  padding: 0 var(--s-5);
+  font-size: var(--t-14);
+  font-weight: var(--w-600);
+}
+.preview-body {
+  padding: var(--s-4) var(--s-5) var(--s-8);
+  font-size: var(--t-14);
+  line-height: var(--lh-read);
+}
+.bench-preview > .gap-note {
+  margin: var(--s-4) var(--s-5);
 }
 
 /* ---------- Organization matrix ---------- */
@@ -1117,6 +1161,9 @@ kbd {
   padding: var(--s-4) var(--s-5);
   background: var(--org-paper);
 }
+.preview .btn-primary {
+  align-self: flex-start;
+}
 .preview h2 {
   font-size: var(--t-17);
   line-height: var(--lh-tight);
@@ -1189,12 +1236,26 @@ button.hint:hover {
   .detail-body {
     padding: var(--s-4) var(--s-4) var(--s-6);
   }
-  .workbench-body {
-    padding: var(--s-4) var(--s-4) var(--s-6);
-  }
-  /* Keep the role switcher, but give the workbench the room. */
+  /* Too narrow for switcher + list + preview: the switcher steps aside
+     (close the workbench to pick another role) and list and preview split
+     the width evenly. */
   .panes[data-layout="list"][data-workbench] {
-    grid-template-columns: var(--org-rail-narrow) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panes[data-workbench] .collection {
+    display: none;
+  }
+  .panes[data-workbench] .workbench {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .bench-list {
+    padding: var(--s-2) var(--s-3) var(--s-4);
+  }
+  .preview-head {
+    padding: var(--s-3) var(--s-4) var(--s-2-5);
+  }
+  .preview-body {
+    padding: var(--s-3) var(--s-4) var(--s-6);
   }
   .detail-title h1 {
     font-size: var(--t-20);
@@ -1204,12 +1265,15 @@ button.hint:hover {
   }
 }
 @media (max-height: 30em) {
-  /* Short windows: a collapsed system prompt keeps the assets in view. */
-  .system-prompt pre[data-clamped] {
-    max-height: 4.5em;
+  /* Short windows: keep the pinned preview header compact. */
+  .bench-preview .lead {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
-  .workbench .reading pre {
-    padding: var(--s-2) var(--s-3);
+  .bench-list {
+    gap: var(--s-4);
   }
   .brand {
     padding-bottom: var(--s-1);

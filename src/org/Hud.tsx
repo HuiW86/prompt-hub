@@ -8,7 +8,7 @@ import {
   SearchField,
 } from "react-aria-components";
 import { listen } from "@tauri-apps/api/event";
-import { Search, LibraryBig, X, ExternalLink } from "lucide-react";
+import { Search, LibraryBig, X, ExternalLink, Copy } from "lucide-react";
 import { type Entry, labels, searchCatalog } from "./catalog";
 import { openLibrary, hideHud, isNotionUrl, openInNotion } from "./ipc";
 import { useCatalog } from "./useCatalog";
@@ -235,6 +235,15 @@ export function Hud() {
               <aside className="preview">
                 <span className="eyebrow">{labels[selected.kind]}</span>
                 <h2>{selected.title}</h2>
+                {copiesBody(selected) && (
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => void activateEntry(selected)}
+                  >
+                    <Copy aria-hidden="true" />
+                    复制
+                  </button>
+                )}
                 <EntryMeta
                   entry={selected}
                   roles={roleNames}

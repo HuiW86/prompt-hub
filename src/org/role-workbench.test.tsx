@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -136,12 +137,16 @@ describe("role workbench", () => {
     return screen.getByRole("article", { name: `${title} 工作台` });
   }
 
+  const preview = () => screen.getByRole("complementary", { name: "全文预览" });
+  const previewTitle = () =>
+    within(preview()).getByRole("heading", { level: 2 });
+
   it("lists every linked prompt, skill, deliverable and resource at once", async () => {
     const bench = await openRole("架构师");
     const prompts = within(bench).getByRole("region", { name: "提示词" });
     for (const title of ["方案草图", "设计评分表", "随手记录"])
       expect(
-        within(prompts).getByRole("article", { name: title }),
+        within(prompts).getByRole("button", { name: title }),
       ).toBeVisible();
     expect(
       within(prompts).getByRole("button", { name: /全部\s*3/ }),
@@ -149,7 +154,7 @@ describe("role workbench", () => {
     expect(
       within(prompts).getByText("未分环节", { selector: ".chip" }),
     ).toBeVisible();
-    expect(await within(prompts).findByText("已使用 5 次")).toBeVisible();
+    expect(await within(prompts).findByText("5 次")).toBeVisible();
     expect(within(prompts).getByText("需求刚进来时")).toBeVisible();
     expect(
       within(prompts).getByText("执行、检查、改进环节待补充"),
@@ -157,30 +162,21 @@ describe("role workbench", () => {
 
     const skills = within(bench).getByRole("region", { name: "技能" });
     expect(
-      within(skills).getByRole("article", { name: "写 ADR" }),
+      within(skills).getByRole("button", { name: "写 ADR" }),
     ).toBeVisible();
     expect(
-      within(skills).getByRole("article", { name: "画架构图" }),
+      within(skills).getByRole("button", { name: "画架构图" }),
     ).toBeVisible();
     expect(within(skills).getByText("记录不可逆决策")).toBeVisible();
     expect(
-      within(skills).getByRole("button", { name: "在 Notion 打开「写 ADR」" }),
-    ).toBeVisible();
-    expect(
-      within(skills).queryByRole("button", {
-        name: "在 Notion 打开「画架构图」",
-      }),
-    ).toBeNull();
-
-    expect(
       within(within(bench).getByRole("region", { name: "交付物" })).getByRole(
-        "article",
+        "button",
         { name: "技术方案" },
       ),
     ).toBeVisible();
     expect(
       within(within(bench).getByRole("region", { name: "资源" })).getByRole(
-        "article",
+        "button",
         { name: "架构维基" },
       ),
     ).toBeVisible();
@@ -191,7 +187,7 @@ describe("role workbench", () => {
     ).toBeVisible();
   });
 
-  it("shows the role's identity: RACI positions, system prompt, copy and Notion", async () => {
+  it("shows the role's identity and previews the system prompt first", async () => {
     const bench = await openRole("架构师");
     const positions = within(bench).getByRole("list", {
       name: "我在流程中的位置",
@@ -199,29 +195,63 @@ describe("role workbench", () => {
     expect(within(positions).getByText(/方案设计 · 主责/)).toBeVisible();
     expect(within(positions).getByText(/评审 · 协作/)).toBeVisible();
 
-    fireEvent.click(within(bench).getByRole("button", { name: "展开全文" }));
-    expect(within(bench).getByRole("button", { name: "收起" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    expect(previewTitle()).toHaveTextContent("系统提示词");
+    expect(within(preview()).getByText(/第 12 条约束/)).toBeVisible();
 
     fireEvent.click(
       within(bench).getByRole("button", { name: "复制系统提示词" }),
     );
     await waitFor(() => expect(copy).toHaveBeenCalledWith(longPrompt));
-    expect(
-      await within(bench).findByRole("button", { name: "已复制系统提示词" }),
-    ).toBeVisible();
+    const roleBar = within(bench).getByRole("heading", { level: 1 })
+      .parentElement as HTMLElement;
     fireEvent.click(
-      within(bench).getByRole("button", { name: "在 Notion 打开" }),
+      within(roleBar).getByRole("button", { name: "在 Notion 打开" }),
     );
     expect(invoke).toHaveBeenCalledWith("open_notion_url", {
       url: notion("architect0000"),
     });
   });
 
-  it("copies a prompt straight from its card and records the use", async () => {
+  it("follows the pointer after a short rest and keeps it while reading", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const bench = await openRole("架构师");
+      const row = (name: string) =>
+        within(bench).getByRole("button", { name }).closest("li")!;
+      fireEvent.mouseEnter(row("方案草图"));
+      fireEvent.mouseLeave(row("方案草图"));
+      fireEvent.mouseEnter(row("写 ADR"));
+      await act(() => vi.advanceTimersByTimeAsync(40));
+      expect(previewTitle()).toHaveTextContent("系统提示词");
+      await act(() => vi.advanceTimersByTimeAsync(80));
+      expect(previewTitle()).toHaveTextContent("写 ADR");
+      expect(within(preview()).getByText("ADR 写作步骤")).toBeVisible();
+      expect(within(preview()).getByText("记录不可逆决策")).toBeVisible();
+      fireEvent.mouseLeave(row("写 ADR"));
+      fireEvent.mouseEnter(preview());
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(previewTitle()).toHaveTextContent("写 ADR");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("previews on keyboard focus and moves with the arrow keys", async () => {
     const bench = await openRole("架构师");
+    const first = within(bench).getByRole("button", { name: "方案草图" });
+    act(() => first.focus());
+    expect(previewTitle()).toHaveTextContent("方案草图");
+    expect(within(preview()).getByText("已使用 5 次")).toBeVisible();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(
+      within(bench).getByRole("button", { name: "设计评分表" }),
+    );
+    expect(previewTitle()).toHaveTextContent("设计评分表");
+  });
+
+  it("copies from the row button without losing the current preview", async () => {
+    const bench = await openRole("架构师");
+    fireEvent.click(within(bench).getByRole("button", { name: "写 ADR" }));
     fireEvent.click(
       within(bench).getByRole("button", { name: "复制「方案草图」" }),
     );
@@ -232,14 +262,37 @@ describe("role workbench", () => {
     expect(
       await within(bench).findByRole("button", { name: "复制「方案草图」" }),
     ).toHaveTextContent("已复制");
+    expect(previewTitle()).toHaveTextContent("写 ADR");
   });
 
-  it("expands a card to read the full body", async () => {
+  it("copies with Enter or a double-click on the row", async () => {
     const bench = await openRole("架构师");
-    const card = within(bench).getByRole("article", { name: "随手记录" });
-    expect(within(card).queryByText("记录今天的决定")).toBeNull();
-    fireEvent.click(within(card).getByRole("button", { name: "随手记录" }));
-    expect(within(card).getByText("记录今天的决定")).toBeVisible();
+    fireEvent.keyDown(within(bench).getByRole("button", { name: "随手记录" }), {
+      key: "Enter",
+    });
+    await waitFor(() => expect(copy).toHaveBeenCalledWith("记录今天的决定"));
+    fireEvent.doubleClick(
+      within(bench).getByRole("button", { name: "技术方案" }),
+    );
+    await waitFor(() => expect(copy).toHaveBeenCalledWith("方案模板"));
+  });
+
+  it("copies the previewed body with the big 复制正文 button and confirms it", async () => {
+    const bench = await openRole("架构师");
+    fireEvent.click(within(bench).getByRole("button", { name: "方案草图" }));
+    fireEvent.click(
+      within(preview()).getByRole("button", { name: "复制正文" }),
+    );
+    await waitFor(() => expect(copy).toHaveBeenCalledWith("画出三个候选方案"));
+    expect(
+      await within(preview()).findByRole("button", { name: "已复制" }),
+    ).toBeVisible();
+    fireEvent.click(
+      within(preview()).getByRole("button", { name: "在 Notion 打开" }),
+    );
+    expect(invoke).toHaveBeenCalledWith("open_notion_url", {
+      url: notion("plan000000000"),
+    });
   });
 
   it("filters prompts by phase chip and marks empty core phases as gaps", async () => {
@@ -247,25 +300,24 @@ describe("role workbench", () => {
     const prompts = within(bench).getByRole("region", { name: "提示词" });
     const chip = (name: RegExp) =>
       within(prompts).getByRole("button", { name });
+    const rowsIn = () => within(prompts).queryAllByRole("listitem");
     fireEvent.click(chip(/^规划/));
     expect(chip(/^规划/)).toHaveAttribute("aria-pressed", "true");
-    expect(within(prompts).getAllByRole("article")).toHaveLength(1);
+    expect(rowsIn()).toHaveLength(1);
     expect(
-      within(prompts).getByRole("article", { name: "方案草图" }),
+      within(prompts).getByRole("button", { name: "方案草图" }),
     ).toBeVisible();
 
     expect(chip(/^执行\s*待补充/)).toBeVisible();
     fireEvent.click(chip(/^执行/));
-    expect(within(prompts).queryAllByRole("article")).toHaveLength(0);
+    expect(rowsIn()).toHaveLength(0);
     expect(within(prompts).getByText("执行环节待补充")).toBeVisible();
     fireEvent.click(within(prompts).getByRole("button", { name: "查看全部" }));
-    expect(
-      within(prompts).getByRole("button", { name: /全部\s*3/ }),
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(chip(/^全部\s*3/)).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(chip(/^未分环节/));
     expect(
-      within(prompts).getByRole("article", { name: "随手记录" }),
+      within(prompts).getByRole("button", { name: "随手记录" }),
     ).toBeVisible();
   });
 
@@ -275,6 +327,9 @@ describe("role workbench", () => {
     expect(within(bench).queryByRole("button", { name: /复制/ })).toBeNull();
     expect(within(bench).getByText("流程位置待补充")).toBeVisible();
     expect(within(bench).getByText("待补充提示词")).toBeVisible();
+    expect(
+      within(preview()).getByText("这个角色还没有可预览的内容，待补充"),
+    ).toBeVisible();
     for (const group of ["技能", "交付物", "资源", "标准"])
       expect(
         within(within(bench).getByRole("region", { name: group })).getByText(
