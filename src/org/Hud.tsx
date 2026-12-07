@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Autocomplete,
+  Button,
   Input,
   ListBox,
   ListBoxItem,
   SearchField,
 } from "react-aria-components";
 import { listen } from "@tauri-apps/api/event";
-import { Search, LibraryBig, CornerDownLeft, Command } from "lucide-react";
+import { Search, LibraryBig, X } from "lucide-react";
 import { type Entry, labels, searchCatalog } from "./catalog";
 import { openLibrary, hideHud } from "./ipc";
 import { useCatalog } from "./useCatalog";
 import { useUsage } from "./useUsage";
+import { EntryMeta } from "./EntryMeta";
+import { copiesBody, kindIcons } from "./kinds";
 const historyKey = "org-recent-copies";
 function recentIds(): string[] {
   try {
@@ -48,6 +51,9 @@ export function Hud() {
     ? [...entries].sort((left, right) => score(right.id) - score(left.id))
     : searchCatalog(entries, query);
   const selected = rows.find((row) => row.id === active) ?? rows[0];
+  const roleNames = new Map(
+    entries.filter((e) => e.kind === "roles").map((r) => [r.id, r.title]),
+  );
   useEffect(() => {
     const subscription = listen("wake", () => {
       activation.current++;
@@ -88,12 +94,7 @@ export function Hud() {
   async function activateEntry(row: Entry, stay = false) {
     const request = ++activation.current;
     try {
-      if (
-        ["roles", "stages", "gates", "flows", "deliverables"].includes(
-          row.kind,
-        ) ||
-        !row.body
-      ) {
+      if (!copiesBody(row)) {
         await openLibrary(row.id);
         return;
       }
@@ -163,7 +164,7 @@ export function Hud() {
     >
       {!actions && (
         <Autocomplete>
-          <header>
+          <header className="hud-search">
             <Search aria-hidden="true" />
             <SearchField
               aria-label="搜索组织目录"
@@ -178,23 +179,29 @@ export function Hud() {
                 autoFocus
                 placeholder="搜索提示词、角色、门和交付物…"
               />
+              <Button className="icon-btn" aria-label="清除搜索">
+                <X aria-hidden="true" />
+              </Button>
             </SearchField>
             <button
+              className="icon-btn"
               title="打开资料库"
               aria-label="打开资料库"
               onClick={() => void openLibrary()}
             >
-              <LibraryBig />
+              <LibraryBig aria-hidden="true" />
             </button>
           </header>
-          <div className="hud-content">
+          <div className="hud-content" data-preview={!overview || undefined}>
             <div className="results">
-              <h2>{overview ? "全景" : "搜索结果"}</h2>
+              <h2 className="section-label">
+                {overview ? "全景" : `搜索结果 · ${rows.length}`}
+              </h2>
               <ListBox
                 aria-label={overview ? "全景" : "搜索结果"}
                 layout={overview ? "grid" : "stack"}
                 orientation="vertical"
-                className={overview ? "tiles" : "stack"}
+                className={overview ? "hud-list tiles" : "hud-list"}
                 items={rows}
                 onAction={(id) => {
                   const row = rows.find((r) => r.id === id);
@@ -209,23 +216,33 @@ export function Hud() {
                     : "正在读取目录…")
                 }
               >
-                {(row) => (
-                  <ListBoxItem id={row.id} textValue={row.title}>
-                    <small>{labels[row.kind]}</small>
-                    <strong>{row.title}</strong>
-                  </ListBoxItem>
-                )}
+                {(row) => {
+                  const Icon = kindIcons[row.kind];
+                  return (
+                    <ListBoxItem id={row.id} textValue={row.title}>
+                      <Icon aria-hidden="true" />
+                      <span className="option-text">
+                        <strong>{row.title}</strong>
+                        {row.summary && <small>{row.summary}</small>}
+                      </span>
+                      <span className="option-kind">{labels[row.kind]}</span>
+                    </ListBoxItem>
+                  );
+                }}
               </ListBox>
             </div>
             {!overview && selected && (
               <aside className="preview">
-                <small>{labels[selected.kind]}</small>
+                <span className="eyebrow">{labels[selected.kind]}</span>
                 <h2>{selected.title}</h2>
-                {counts.has(selected.id) && (
-                  <small>已使用 {counts.get(selected.id)?.count} 次</small>
-                )}
-                <p>{selected.summary}</p>
-                <pre>{selected.body}</pre>
+                <EntryMeta
+                  entry={selected}
+                  roles={roleNames}
+                  count={counts.get(selected.id)?.count}
+                  usage="long"
+                />
+                {selected.summary && <p className="lead">{selected.summary}</p>}
+                {selected.body && <pre>{selected.body}</pre>}
               </aside>
             )}
           </div>
@@ -233,8 +250,9 @@ export function Hud() {
       )}
       {actions && (
         <section className="actions">
-          <h2>动作</h2>
+          <h2 className="section-label">动作</h2>
           <button
+            className="link-row"
             ref={actionButton}
             onClick={() =>
               void openLibrary(selected?.roleIds[0] || selected?.id || null)
@@ -246,22 +264,36 @@ export function Hud() {
       )}
       <footer>
         <span role="status">{notice || error || usageError}</span>
-        {error && <button onClick={() => void reload()}>重新读取</button>}
-        {usageError && (
-          <button onClick={() => void reloadUsage()}>重试读取使用记录</button>
+        {error && (
+          <button className="btn" onClick={() => void reload()}>
+            重新读取
+          </button>
         )}
-        <span>
-          <CornerDownLeft />{" "}
-          {selected?.body &&
-          !["roles", "stages", "gates", "flows", "deliverables"].includes(
-            selected.kind,
-          )
-            ? "复制"
-            : "打开"}
+        {usageError && (
+          <button className="btn" onClick={() => void reloadUsage()}>
+            重试读取使用记录
+          </button>
+        )}
+        <span className="hint">
+          <kbd>↵</kbd>
+          {selected && copiesBody(selected) ? "复制" : "打开"}
         </span>
-        <button onClick={() => setActions((v) => !v)}>
-          <Command /> K 动作
+        {selected && copiesBody(selected) && (
+          <span className="hint">
+            <kbd>⌘</kbd>
+            <kbd>↵</kbd>
+            复制并保留
+          </span>
+        )}
+        <button className="hint" onClick={() => setActions((v) => !v)}>
+          <kbd>⌘</kbd>
+          <kbd>K</kbd>
+          动作
         </button>
+        <span className="hint">
+          <kbd>esc</kbd>
+          {actions ? "返回" : query ? "清空" : "隐藏"}
+        </span>
       </footer>
     </main>
   );

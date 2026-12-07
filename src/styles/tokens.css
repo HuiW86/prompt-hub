@@ -1,26 +1,101 @@
-/* Organization interface. Window materials are provided by AppKit. */
+/* Organization interface. Window materials are provided by AppKit.
+   Colors derive from Canvas / CanvasText and the system accent, so every
+   semantic token follows the light / dark appearance without a second set. */
 :root {
+  /* Spacing */
+  --s-half: 2px;
   --s-1: 4px;
+  --s-1-5: 6px;
   --s-2: 8px;
+  --s-2-5: 10px;
   --s-3: 12px;
   --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  /* Radii */
+  --r-2: 4px;
   --r-4: 6px;
+  --r-6: 8px;
+  --r-8: 10px;
+  --r-12: 14px;
+  --r-pill: 999px;
+
+  /* Strokes */
   --hairline: 1px;
   --border-thick: 2px;
+  --focus-ring: 3px;
+
+  /* Type */
+  --t-11: 0.6875rem;
   --t-12: 0.75rem;
+  --t-13: 0.8125rem;
   --t-14: 0.875rem;
+  --t-15: 0.9375rem;
+  --t-17: 1.0625rem;
   --t-20: 1.25rem;
+  --t-22: 1.375rem;
+  --lh-tight: 1.3;
+  --lh-ui: 1.45;
+  --lh-read: 1.75;
+  --w-500: 500;
   --w-600: 600;
-  --org-font: system-ui, sans-serif;
+  --track-eyebrow: 0.04em;
+  --org-font: system-ui, -apple-system, "PingFang SC", sans-serif;
+  --org-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Base colors */
   --org-ink: CanvasText;
   --org-paper: Canvas;
   --org-accent: -webkit-focus-ring-color;
   --org-material: color-mix(in srgb, Canvas 62%, transparent);
+
+  /* Semantic colors */
   --org-line: color-mix(in srgb, CanvasText 19%, transparent);
+  --org-line-soft: color-mix(in srgb, CanvasText 9%, transparent);
   --org-muted: color-mix(in srgb, CanvasText 74%, Canvas);
+  --org-faint: color-mix(in srgb, CanvasText 52%, Canvas);
+  --org-fill-subtle: color-mix(in srgb, CanvasText 4%, transparent);
+  --org-fill: color-mix(in srgb, CanvasText 7%, transparent);
+  --org-fill-strong: color-mix(in srgb, CanvasText 11%, transparent);
+  --org-sidebar: color-mix(in srgb, CanvasText 3%, var(--org-material));
+  --org-reading: color-mix(in srgb, CanvasText 2.5%, Canvas);
   --org-selected: color-mix(in srgb, var(--org-accent) 15%, Canvas);
+  --org-selected-strong: color-mix(in srgb, var(--org-accent) 24%, Canvas);
+  --org-accent-ink: color-mix(in srgb, var(--org-accent) 72%, CanvasText);
+  --org-focus: color-mix(in srgb, var(--org-accent) 45%, transparent);
+  /* Primary action fills with ink, not the accent: the accent is never
+     treated as a contrast guarantee for light text (ADR-040). */
+  --org-primary: CanvasText;
+  --org-primary-ink: Canvas;
+  --org-primary-hover: color-mix(in srgb, CanvasText 84%, Canvas);
+  --org-shadow-1:
+    0 1px 2px color-mix(in srgb, black 8%, transparent),
+    0 0 0 var(--hairline) var(--org-line-soft);
+  --org-shadow-pop:
+    0 8px 24px color-mix(in srgb, black 16%, transparent),
+    0 0 0 var(--hairline) var(--org-line-soft);
+
+  /* Motion */
+  --d-fast: 120ms;
+  --d-base: 180ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Sizes */
   --org-icon: 18px;
-  --org-tile-min: 70px;
-  --org-rail: 156px;
+  --org-tile-min: 64px;
+  --org-icon-sm: 14px;
+  --org-icon-md: 16px;
+  --org-control: 28px;
+  --org-control-lg: 32px;
+  --org-hud-field: 44px;
+  --org-rail: 208px;
+  --org-rail-narrow: 172px;
+  --org-list: 320px;
+  --org-list-narrow: 248px;
   --org-detail: 38%;
+  --org-hud-list: 44%;
+  --org-reading-max: 46rem;
+  --org-toast-gap: 16px;
 }
