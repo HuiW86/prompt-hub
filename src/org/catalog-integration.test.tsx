@@ -113,22 +113,25 @@ describe("organization UI with the generated Notion catalog", () => {
     render(<Library />);
     const field = screen.getByRole("textbox", { name: "搜索资料库" });
     fireEvent.change(field, { target: { value: "架构师 交接" } });
-    const result = await screen.findByRole("button", { name: /交接方案/ });
-    fireEvent.click(result);
-    expect(await screen.findByText("已使用 73 次")).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "交接方案" }));
+    expect(await screen.findByText(/已使用 73 次/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "复制" }));
+    await waitFor(() => expect(copy).toHaveBeenCalledWith(fullBody));
+    expect(await screen.findByRole("status")).toHaveTextContent("已复制");
+    expect(await screen.findByText(/已使用 74 次/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "设置" }));
     expect(
       screen.getByText(/已迁移 80 条使用记录.*旧结构 7 条.*异常数据 3 条/),
     ).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "复制" }));
-    await waitFor(() => expect(copy).toHaveBeenCalledWith(fullBody));
-    expect(await screen.findByText("已复制")).toBeVisible();
-    expect(await screen.findByText("已使用 74 次")).toBeVisible();
   });
 
   it("records a search miss only when the user submits a query without a match", async () => {
     render(<Library />);
     const field = screen.getByRole("textbox", { name: "搜索资料库" });
-    await screen.findByText(/已迁移 80 条/);
+    await screen.findByText("目录中尚无角色或阶段。");
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("org_usage_report"),
+    );
     fireEvent.change(field, { target: { value: "回滚复盘" } });
     expect(invoke).not.toHaveBeenCalledWith(
       "org_record_usage",

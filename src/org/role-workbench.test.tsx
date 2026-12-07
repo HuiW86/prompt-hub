@@ -137,63 +137,54 @@ describe("role workbench", () => {
     return screen.getByRole("article", { name: `${title} 工作台` });
   }
 
-  const preview = () => screen.getByRole("complementary", { name: "全文预览" });
+  const preview = () => screen.getByRole("article", { name: "全文" });
   const previewTitle = () =>
     within(preview()).getByRole("heading", { level: 2 });
 
-  it("lists every linked prompt, skill, deliverable and resource at once", async () => {
+  it("lists every linked asset as a plain row: title, one line, copy", async () => {
     const bench = await openRole("架构师");
     const prompts = within(bench).getByRole("region", { name: "提示词" });
-    for (const title of ["方案草图", "设计评分表", "随手记录"])
+    for (const title of ["方案草图", "设计评分表", "随手记录"]) {
       expect(
         within(prompts).getByRole("button", { name: title }),
       ).toBeVisible();
+      expect(
+        within(prompts).getByRole("button", { name: `复制「${title}」` }),
+      ).toBeVisible();
+    }
+    expect(within(prompts).getByText("规划 · 需求刚进来时")).toBeVisible();
+    expect(
+      within(prompts).getByText("未分环节", { selector: ".row-main span" }),
+    ).toBeVisible();
     expect(
       within(prompts).getByRole("button", { name: /全部\s*3/ }),
     ).toHaveAttribute("aria-pressed", "true");
-    expect(
-      within(prompts).getByText("未分环节", { selector: ".chip" }),
-    ).toBeVisible();
-    expect(await within(prompts).findByText("5 次")).toBeVisible();
-    expect(within(prompts).getByText("需求刚进来时")).toBeVisible();
-    expect(
-      within(prompts).getByText("执行、检查、改进环节待补充"),
-    ).toBeVisible();
 
-    const skills = within(bench).getByRole("region", { name: "技能" });
+    const group = (name: string) =>
+      within(within(bench).getByRole("region", { name }));
+    expect(group("技能").getByRole("button", { name: "写 ADR" })).toBeVisible();
     expect(
-      within(skills).getByRole("button", { name: "写 ADR" }),
+      group("技能").getByRole("button", { name: "画架构图" }),
+    ).toBeVisible();
+    expect(group("技能").getByText("记录不可逆决策")).toBeVisible();
+    expect(
+      group("交付物").getByRole("button", { name: "技术方案" }),
     ).toBeVisible();
     expect(
-      within(skills).getByRole("button", { name: "画架构图" }),
+      group("资源").getByRole("button", { name: "架构维基" }),
     ).toBeVisible();
-    expect(within(skills).getByText("记录不可逆决策")).toBeVisible();
-    expect(
-      within(within(bench).getByRole("region", { name: "交付物" })).getByRole(
-        "button",
-        { name: "技术方案" },
-      ),
-    ).toBeVisible();
-    expect(
-      within(within(bench).getByRole("region", { name: "资源" })).getByRole(
-        "button",
-        { name: "架构维基" },
-      ),
-    ).toBeVisible();
-    expect(
-      within(within(bench).getByRole("region", { name: "标准" })).getByText(
-        "待补充",
-      ),
-    ).toBeVisible();
+    expect(group("标准").getByText("待补充")).toBeVisible();
   });
 
-  it("shows the role's identity and previews the system prompt first", async () => {
+  it("shows the role's identity and reads the system prompt first", async () => {
     const bench = await openRole("架构师");
     const positions = within(bench).getByRole("list", {
       name: "我在流程中的位置",
     });
-    expect(within(positions).getByText(/方案设计 · 主责/)).toBeVisible();
-    expect(within(positions).getByText(/评审 · 协作/)).toBeVisible();
+    expect(within(positions).getByTitle("方案设计 · 主责")).toHaveTextContent(
+      "R方案设计",
+    );
+    expect(within(positions).getByTitle("评审 · 协作")).toBeVisible();
 
     expect(previewTitle()).toHaveTextContent("系统提示词");
     expect(within(preview()).getByText(/第 12 条约束/)).toBeVisible();
@@ -202,10 +193,10 @@ describe("role workbench", () => {
       within(bench).getByRole("button", { name: "复制系统提示词" }),
     );
     await waitFor(() => expect(copy).toHaveBeenCalledWith(longPrompt));
-    const roleBar = within(bench).getByRole("heading", { level: 1 })
+    const head = within(bench).getByRole("heading", { level: 1 })
       .parentElement as HTMLElement;
     fireEvent.click(
-      within(roleBar).getByRole("button", { name: "在 Notion 打开" }),
+      within(head).getByRole("button", { name: "在 Notion 打开" }),
     );
     expect(invoke).toHaveBeenCalledWith("open_notion_url", {
       url: notion("architect0000"),
@@ -241,7 +232,7 @@ describe("role workbench", () => {
     const first = within(bench).getByRole("button", { name: "方案草图" });
     act(() => first.focus());
     expect(previewTitle()).toHaveTextContent("方案草图");
-    expect(within(preview()).getByText("已使用 5 次")).toBeVisible();
+    expect(within(preview()).getByText("规划 · 已使用 5 次")).toBeVisible();
     fireEvent.keyDown(first, { key: "ArrowDown" });
     expect(document.activeElement).toBe(
       within(bench).getByRole("button", { name: "设计评分表" }),
@@ -277,12 +268,12 @@ describe("role workbench", () => {
     await waitFor(() => expect(copy).toHaveBeenCalledWith("方案模板"));
   });
 
-  it("copies the previewed body with the big 复制正文 button and confirms it", async () => {
+  it("copies the previewed body with the big 复制 button and confirms it", async () => {
     const bench = await openRole("架构师");
     fireEvent.click(within(bench).getByRole("button", { name: "方案草图" }));
-    fireEvent.click(
-      within(preview()).getByRole("button", { name: "复制正文" }),
-    );
+    const main = within(preview()).getByRole("button", { name: "复制" });
+    expect(main).toHaveClass("btn-primary");
+    fireEvent.click(main);
     await waitFor(() => expect(copy).toHaveBeenCalledWith("画出三个候选方案"));
     expect(
       await within(preview()).findByRole("button", { name: "已复制" }),
@@ -295,7 +286,7 @@ describe("role workbench", () => {
     });
   });
 
-  it("filters prompts by phase chip and marks empty core phases as gaps", async () => {
+  it("filters prompts by phase and marks empty core phases as gaps", async () => {
     const bench = await openRole("架构师");
     const prompts = within(bench).getByRole("region", { name: "提示词" });
     const chip = (name: RegExp) =>
@@ -311,7 +302,9 @@ describe("role workbench", () => {
     expect(chip(/^执行\s*待补充/)).toBeVisible();
     fireEvent.click(chip(/^执行/));
     expect(rowsIn()).toHaveLength(0);
-    expect(within(prompts).getByText("执行环节待补充")).toBeVisible();
+    expect(
+      within(prompts).getByText(/^待补充/, { selector: ".gap" }),
+    ).toBeVisible();
     fireEvent.click(within(prompts).getByRole("button", { name: "查看全部" }));
     expect(chip(/^全部\s*3/)).toHaveAttribute("aria-pressed", "true");
 
@@ -326,21 +319,18 @@ describe("role workbench", () => {
     expect(within(bench).getByText("待补充系统提示词")).toBeVisible();
     expect(within(bench).queryByRole("button", { name: /复制/ })).toBeNull();
     expect(within(bench).getByText("流程位置待补充")).toBeVisible();
-    expect(within(bench).getByText("待补充提示词")).toBeVisible();
-    expect(
-      within(preview()).getByText("这个角色还没有可预览的内容，待补充"),
-    ).toBeVisible();
-    for (const group of ["技能", "交付物", "资源", "标准"])
+    for (const group of ["提示词", "技能", "交付物", "资源", "标准"])
       expect(
         within(within(bench).getByRole("region", { name: group })).getByText(
-          "待补充",
+          /^待补充/,
+          { selector: ".gap" },
         ),
       ).toBeVisible();
   });
 
   it("keeps the role list beside the workbench when opened from 角色", async () => {
     await openRole("架构师");
-    fireEvent.click(screen.getByRole("button", { name: /^产品经理/ }));
+    fireEvent.click(screen.getByRole("button", { name: "产品经理" }));
     expect(
       screen.getByRole("article", { name: "产品经理 工作台" }),
     ).toBeVisible();
@@ -348,14 +338,15 @@ describe("role workbench", () => {
 
   it("zooms in from the organization matrix and returns to it", async () => {
     render(<Library />);
-    const matrixRole = await screen.findByRole("button", { name: "架构师" });
-    fireEvent.click(matrixRole);
+    fireEvent.click(await screen.findByRole("button", { name: "架构师" }));
     const bench = screen.getByRole("article", { name: "架构师 工作台" });
+    const back = within(bench).getByRole("button", { name: "返回组织图" });
+    expect(back).toHaveFocus();
     expect(
-      screen.getByRole("heading", { name: "组织图", hidden: true }),
+      screen.getByRole("grid", { name: "阶段与角色", hidden: true }),
     ).not.toBeVisible();
-    fireEvent.click(within(bench).getByRole("button", { name: "返回组织图" }));
+    fireEvent.click(back);
     expect(screen.queryByRole("article", { name: "架构师 工作台" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "组织图" })).toBeVisible();
+    expect(screen.getByRole("grid", { name: "阶段与角色" })).toBeVisible();
   });
 });

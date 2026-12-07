@@ -10,7 +10,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import type { Entry, Kind } from "./catalog";
+import { labels, type Entry, type Kind } from "./catalog";
 
 export const kindIcons: Record<Kind, LucideIcon> = {
   roles: Users,
@@ -29,9 +29,19 @@ const openKinds: Kind[] = ["roles", "stages", "gates", "flows", "deliverables"];
 export const copiesBody = (entry: Entry) =>
   !!entry.body && !openKinds.includes(entry.kind);
 
-/** Role titles for an entry, in catalog order, for meta chips. */
-export function roleTitles(entry: Entry, roles: Map<string, string>) {
-  return entry.roleIds
-    .map((id) => roles.get(id))
-    .filter((title): title is string => !!title);
+/** One quiet line of context: kind, roles, phase, usage. */
+export function metaLine(
+  entry: Entry,
+  roles: Map<string, string>,
+  count?: number,
+  withKind = false,
+) {
+  return [
+    withKind && labels[entry.kind],
+    ...entry.roleIds.map((id) => roles.get(id)),
+    entry.phase,
+    count && `已使用 ${count} 次`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

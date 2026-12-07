@@ -7,35 +7,27 @@ import {
   Row,
   Cell,
 } from "react-aria-components";
-import {
-  LibraryBig,
-  Network,
-  FolderOpen,
-  Search,
-  Copy,
-  Check,
-  X,
-  Settings,
-  FileText,
-  SearchX,
-  ExternalLink,
-} from "lucide-react";
+import { Search, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { labels, searchCatalog, type Entry, type Kind } from "./catalog";
 import { useCatalog } from "./useCatalog";
 import { useUsage } from "./useUsage";
 import { Preferences } from "./Preferences";
 import { useUpdaterStore } from "./updater";
-import { EntryMeta } from "./EntryMeta";
-import { kindIcons } from "./kinds";
-import { isNotionUrl, openInNotion } from "./ipc";
+import { EntryRow, Reader } from "./Entry";
+import { metaLine } from "./kinds";
+import { openInNotion } from "./ipc";
 import { RoleWorkbench } from "./RoleWorkbench";
+
 const marks: Record<string, string> = {
   R: "主责",
   A: "批准",
   C: "协作",
   I: "知会",
 };
+const kinds = Object.entries(labels) as [Kind, string][];
+
+/** Stages × roles RACI grid; a flow template dims the stages it skips. */
 function Matrix({
   entries,
   open,
@@ -44,10 +36,14 @@ function Matrix({
   open: (id: string) => void;
 }) {
   const [flow, setFlow] = useState("");
-  const stages = entries.filter((r) => r.kind === "stages"),
-    roles = entries.filter((r) => r.kind === "roles"),
-    flows = entries.filter((r) => r.kind === "flows");
-  const path = flows.find((r) => r.id === flow)?.stageIds;
+  const of = (kind: Kind) => entries.filter((e) => e.kind === kind);
+  const stages = of("stages"),
+    roles = of("roles"),
+    flows = of("flows");
+  const path = flows.find((f) => f.id === flow)?.stageIds;
+  const muted = (id: string) => (path && !path.includes(id) ? "muted" : "");
+  if (!roles.length || !stages.length)
+    return <p className="placeholder">目录中尚无角色或阶段。</p>;
   return (
     <section
       className="matrix"
@@ -62,143 +58,116 @@ function Matrix({
         open(row.dataset.role);
       }}
     >
-      <div className="section-title">
-        <h1>组织图</h1>
-        {flows.length > 0 && (
-          <select
-            className="select"
-            aria-label="流程模板"
-            value={flow}
-            onChange={(e) => setFlow(e.target.value)}
-          >
-            <option value="">全部阶段</option>
-            {flows.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.title}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      {roles.length && stages.length ? (
-        <>
-          <Table
-            className="matrix-table"
-            aria-label="阶段与角色"
-            onRowAction={(key) => open(String(key))}
-          >
-            <TableHeader>
-              <Column isRowHeader>角色</Column>
-              {stages.map((s) => (
-                <Column
-                  key={s.id}
-                  className={path && !path.includes(s.id) ? "muted" : undefined}
-                >
-                  <button className="cell-link" onClick={() => open(s.id)}>
-                    {s.title}
-                  </button>
-                  {entries
-                    .filter(
-                      (e) => e.kind === "deliverables" && e.stageId === s.id,
-                    )
-                    .map((e) => (
-                      <small key={e.id}>{e.title}</small>
-                    ))}
-                </Column>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {roles.map((role) => (
-                <Row id={role.id} key={role.id} data-role={role.id}>
-                  <Cell>
-                    <button
-                      className="cell-link"
-                      title={`打开「${role.title}」工作台`}
-                      onClick={() => open(role.id)}
-                    >
-                      {role.title}
-                    </button>
-                  </Cell>
-                  {stages.map((s) => (
-                    <Cell
-                      key={s.id}
-                      className={path && !path.includes(s.id) ? "muted" : ""}
-                    >
-                      <span
-                        className="raci"
-                        data-mark={role.raci[s.id] || undefined}
-                        title={marks[role.raci[s.id]] ?? "待分工"}
-                      >
-                        {role.raci[s.id] || "—"}
-                      </span>
-                    </Cell>
-                  ))}
-                </Row>
-              ))}
-            </TableBody>
-          </Table>
-          <div className="gates">
-            {entries
-              .filter((e) => e.kind === "gates")
-              .map((g) => (
-                <button
-                  className="btn btn-chip"
-                  key={g.id}
-                  onClick={() => open(g.id)}
-                >
-                  <GateIcon aria-hidden="true" />
-                  {g.title}
-                </button>
-              ))}
-          </div>
-        </>
-      ) : (
-        <p className="placeholder">目录中尚无角色或阶段。</p>
+      {flows.length > 0 && (
+        <select
+          className="select"
+          aria-label="流程模板"
+          value={flow}
+          onChange={(e) => setFlow(e.target.value)}
+        >
+          <option value="">全部阶段</option>
+          {flows.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.title}
+            </option>
+          ))}
+        </select>
       )}
+      <Table
+        className="matrix-table"
+        aria-label="阶段与角色"
+        onRowAction={(key) => open(String(key))}
+      >
+        <TableHeader>
+          <Column isRowHeader>角色</Column>
+          {stages.map((s) => (
+            <Column key={s.id} className={muted(s.id)}>
+              <button className="cell-link" onClick={() => open(s.id)}>
+                {s.title}
+              </button>
+              {entries
+                .filter((e) => e.kind === "deliverables" && e.stageId === s.id)
+                .map((e) => (
+                  <small key={e.id}>{e.title}</small>
+                ))}
+            </Column>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {roles.map((role) => (
+            <Row id={role.id} key={role.id} data-role={role.id}>
+              <Cell>
+                <button className="cell-link" onClick={() => open(role.id)}>
+                  {role.title}
+                </button>
+              </Cell>
+              {stages.map((s) => (
+                <Cell key={s.id} className={muted(s.id)}>
+                  <span
+                    className="raci"
+                    data-mark={role.raci[s.id] || undefined}
+                    title={marks[role.raci[s.id]] ?? "待分工"}
+                  >
+                    {role.raci[s.id] || "—"}
+                  </span>
+                </Cell>
+              ))}
+            </Row>
+          ))}
+        </TableBody>
+      </Table>
+      <div className="gates">
+        {of("gates").map((g) => (
+          <button
+            className="btn btn-quiet"
+            key={g.id}
+            onClick={() => open(g.id)}
+          >
+            {g.title}
+          </button>
+        ))}
+      </div>
     </section>
   );
 }
-const GateIcon = kindIcons.gates;
-const kinds = Object.entries(labels) as [Kind, string][];
+
 export function Library() {
   const { entries, ready, error, reload } = useCatalog();
-  const [preferences, setPreferences] = useState(false);
-  const updateAvailable = useUpdaterStore(
-    (state) => state.status === "available",
-  );
-  const {
-    counts,
-    report,
-    unmapped,
-    error: usageError,
-    reload: reloadUsage,
-    record,
-  } = useUsage(entries);
-  const [view, setView] = useState<"matrix" | Kind>("matrix"),
+  const usage = useUsage(entries);
+  const { counts, record } = usage;
+  const updateAvailable = useUpdaterStore((s) => s.status === "available");
+  const [preferences, setPreferences] = useState(false),
+    [view, setView] = useState<"matrix" | Kind>("matrix"),
     [id, setId] = useState(""),
     [query, setQuery] = useState(""),
     [notice, setNotice] = useState(""),
     [lastCopied, setLastCopied] = useState("");
   const origin = useRef<HTMLElement | null>(null);
   const backButton = useRef<HTMLButtonElement>(null);
+
+  const selected = entries.find((e) => e.id === id);
+  const searching = !!query.trim();
+  const listLayout = searching || view !== "matrix";
+  const workbench = selected?.kind === "roles";
+  const rows = searching
+    ? searchCatalog(entries, query)
+    : entries.filter((e) => e.kind === view);
+  const roleNames = new Map(
+    entries.filter((e) => e.kind === "roles").map((r) => [r.id, r.title]),
+  );
+  const copiedId = notice === "已复制" ? lastCopied : "";
+
+  // Opening from the matrix replaces it, so focus follows to the way back.
+  // In a list, focus stays on the row so arrow keys keep browsing.
   useEffect(() => {
-    if (id) backButton.current?.focus();
-  }, [id]);
+    if (id && !listLayout) backButton.current?.focus();
+  }, [id, listLayout]);
   useEffect(() => {
     if (notice !== "已复制") return;
     const timer = setTimeout(() => setNotice(""), 2400);
     return () => clearTimeout(timer);
   }, [notice]);
-  const selected = entries.find((r) => r.id === id);
-  function open(key: string) {
-    origin.current = document.activeElement as HTMLElement;
-    setId(key);
-    setNotice("");
-  }
-  function back() {
-    setId("");
-    requestAnimationFrame(() => origin.current?.focus());
-  }
+  const { reload: reloadUsage } = usage;
   useEffect(() => {
     const subscription = listen<string | null>("org-open", ({ payload }) => {
       setQuery("");
@@ -213,6 +182,23 @@ export function Library() {
       void subscription.then((f) => f());
     };
   }, [reload, reloadUsage]);
+
+  function open(key: string) {
+    if (key === id) return;
+    origin.current = document.activeElement as HTMLElement;
+    setId(key);
+    setNotice("");
+  }
+  function back() {
+    setId("");
+    requestAnimationFrame(() => origin.current?.focus());
+  }
+  function go(next: "matrix" | Kind) {
+    setPreferences(false);
+    setView(next);
+    setId("");
+    setQuery("");
+  }
   async function copy(entry: Entry) {
     try {
       await navigator.clipboard.writeText(entry.body);
@@ -233,33 +219,13 @@ export function Library() {
     }
   }
   async function openNotion(entry: Entry) {
-    try {
-      await openInNotion(entry.url);
-    } catch {
-      setNotice("无法在 Notion 打开，请重试");
-    }
-  }
-  const searching = !!query.trim(),
-    rows = searching
-      ? searchCatalog(entries, query)
-      : entries.filter((e) => e.kind === view);
-  const roleNames = new Map(
-    entries.filter((e) => e.kind === "roles").map((r) => [r.id, r.title]),
-  );
-  const listLayout = searching || view !== "matrix";
-  const copied = notice === "已复制" && lastCopied === selected?.id;
-  const copiedId = notice === "已复制" ? lastCopied : "";
-  const workbench = selected?.kind === "roles";
-  const SelectedIcon = selected ? kindIcons[selected.kind] : FileText;
-  const linkRow = (r: Entry) => {
-    const Icon = kindIcons[r.kind];
-    return (
-      <button className="link-row" key={r.id} onClick={() => open(r.id)}>
-        <Icon aria-hidden="true" />
-        <span>{r.title}</span>
-      </button>
+    await openInNotion(entry.url).catch(() =>
+      setNotice("无法在 Notion 打开，请重试"),
     );
-  };
+  }
+  const current = (key: "matrix" | Kind) =>
+    !preferences && view === key && !searching ? "page" : undefined;
+
   return (
     <main
       className="library"
@@ -273,7 +239,7 @@ export function Library() {
         if (
           e.metaKey &&
           e.key.toLowerCase() === "c" &&
-          selected?.kind === "roles" &&
+          workbench &&
           selected.body &&
           !window.getSelection()?.toString()
         ) {
@@ -283,69 +249,44 @@ export function Library() {
       }}
     >
       <nav className="sidebar">
-        <div className="brand">
-          <LibraryBig aria-hidden="true" />
-          Prompt Hub
-        </div>
         <button
           className="nav-item"
-          aria-current={
-            !preferences && view === "matrix" && !searching ? "page" : undefined
-          }
-          onClick={() => {
-            setPreferences(false);
-            setView("matrix");
-            setId("");
-            setQuery("");
-          }}
+          aria-current={current("matrix")}
+          onClick={() => go("matrix")}
         >
-          <Network aria-hidden="true" />
-          <span className="nav-label">组织图</span>
+          组织图
         </button>
-        <h2 className="nav-heading">资料库</h2>
-        {kinds.map(([key, title]) => {
-          const Icon = kindIcons[key];
-          const count = entries.filter((e) => e.kind === key).length;
-          return (
+        <div className="nav-group">
+          {kinds.map(([key, title]) => (
             <button
               className="nav-item"
               key={key}
-              aria-current={
-                !preferences && view === key && !searching ? "page" : undefined
-              }
-              onClick={() => {
-                setPreferences(false);
-                setView(key);
-                setId("");
-                setQuery("");
-              }}
+              aria-current={current(key)}
+              onClick={() => go(key)}
             >
-              <Icon aria-hidden="true" />
-              <span className="nav-label">{title}</span>
-              {count > 0 && <span className="count">{count}</span>}
+              {title}
             </button>
-          );
-        })}
-        <div className="nav-footer">
-          <button
-            className="nav-item"
-            aria-current={preferences ? "page" : undefined}
-            onClick={() => setPreferences(true)}
-          >
-            <Settings aria-hidden="true" />
-            <span className="nav-label">设置</span>
-            {updateAvailable && <span className="badge">有可用更新</span>}
-          </button>
+          ))}
         </div>
+        <button
+          className="nav-item nav-settings"
+          aria-current={preferences ? "page" : undefined}
+          onClick={() => setPreferences(true)}
+        >
+          设置
+          {updateAvailable && (
+            <span className="dot" role="img" aria-label="有可用更新" />
+          )}
+        </button>
       </nav>
-      <Preferences open={preferences} />
+      <Preferences open={preferences} usage={usage} />
       <div className="workspace" hidden={preferences}>
         <header className="toolbar">
-          <div className="search-field">
+          <label className="search-field">
             <Search aria-hidden="true" />
             <input
               aria-label="搜索资料库"
-              placeholder="搜索标题、正文、角色或环节…"
+              placeholder="搜索"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -380,30 +321,22 @@ export function Library() {
                 <X aria-hidden="true" />
               </button>
             )}
-          </div>
+          </label>
         </header>
         {error && (
-          <p role="alert" className="banner banner-alert">
-            {error}{" "}
+          <p role="alert" className="banner">
+            {error}
             <button className="btn" onClick={() => void reload()}>
               重试
             </button>
           </p>
         )}
-        {usageError && (
-          <p role="alert" className="banner banner-alert">
-            {usageError}{" "}
+        {usage.error && (
+          <p role="alert" className="banner">
+            {usage.error}
             <button className="btn" onClick={() => void reloadUsage()}>
               重试
             </button>
-          </p>
-        )}
-        {ready && !error && report && report.migrated > 0 && (
-          <p className="banner">
-            已迁移 {report.migrated} 条使用记录
-            {unmapped + report.malformed > 0 &&
-              ` · 旧结构 ${unmapped + report.malformed} 条`}
-            {report.malformed > 0 && `（含异常数据 ${report.malformed} 条）`}
           </p>
         )}
         <div
@@ -411,134 +344,76 @@ export function Library() {
           data-layout={listLayout ? "list" : "matrix"}
           data-workbench={workbench || undefined}
         >
-          <div className="collection" hidden={workbench && !listLayout}>
+          <div
+            className="collection"
+            data-rows
+            hidden={workbench && !listLayout}
+          >
             {!listLayout ? (
               <Matrix entries={entries} open={open} />
+            ) : rows.length ? (
+              <ul className="rows">
+                {rows.map((r) => (
+                  <EntryRow
+                    key={r.id}
+                    entry={r}
+                    sub={[searching && labels[r.kind], r.summary]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    active={r.id === id}
+                    copied={copiedId === r.id}
+                    select={() => open(r.id)}
+                    copy={() => void copy(r)}
+                  />
+                ))}
+              </ul>
             ) : (
-              <>
-                <div className="list-title">
-                  <h1>{searching ? "搜索结果" : labels[view as Kind]}</h1>
-                  {rows.length > 0 && (
-                    <span className="count">{rows.length}</span>
-                  )}
-                </div>
-                {rows.length ? (
-                  rows.map((r) => (
-                    <button
-                      className="entry"
-                      aria-current={r.id === id ? "true" : undefined}
-                      key={r.id}
-                      onClick={() => open(r.id)}
-                    >
-                      <strong>{r.title}</strong>
-                      {r.summary && (
-                        <span className="entry-summary">{r.summary}</span>
-                      )}
-                      <EntryMeta
-                        entry={r}
-                        roles={roleNames}
-                        count={counts.get(r.id)?.count}
-                        showKind={searching}
-                      />
-                    </button>
-                  ))
-                ) : (
-                  <p className="placeholder">
-                    {ready && searching && <SearchX aria-hidden="true" />}
-                    {ready ? "没有条目" : "正在读取目录…"}
-                  </p>
-                )}
-              </>
+              <p className="placeholder">
+                {ready ? "没有条目" : "正在读取目录…"}
+              </p>
             )}
           </div>
-          {selected?.kind === "roles" ? (
+          {workbench ? (
             <RoleWorkbench
               key={selected.id}
               role={selected}
               entries={entries}
-              backLabel={listLayout ? null : "返回组织图"}
+              back={listLayout ? undefined : back}
               backRef={backButton}
-              back={back}
               counts={counts}
               copiedId={copiedId}
               copy={(entry) => void copy(entry)}
               openNotion={(entry) => void openNotion(entry)}
             />
-          ) : selected ? (
-            <article className="detail">
-              <div className="detail-head">
-                <div className="detail-bar">
-                  <span className="eyebrow">
-                    <SelectedIcon aria-hidden="true" />
-                    {labels[selected.kind]}
-                  </span>
-                  <button
-                    ref={backButton}
-                    className="icon-btn"
-                    aria-label="返回"
-                    onClick={back}
-                  >
-                    <X aria-hidden="true" />
-                  </button>
-                </div>
-                <div className="detail-title">
-                  <h1>{selected.title}</h1>
-                  <div className="detail-actions">
-                    {isNotionUrl(selected.url) && (
-                      <button
-                        className="btn"
-                        onClick={() => void openNotion(selected)}
-                      >
-                        <ExternalLink aria-hidden="true" />在 Notion 打开
-                      </button>
-                    )}
-                    {selected.body && (
-                      <button
-                        className="btn btn-primary"
-                        data-done={copied || undefined}
-                        onClick={() => void copy(selected)}
-                      >
-                        {copied ? (
-                          <Check aria-hidden="true" />
-                        ) : (
-                          <Copy aria-hidden="true" />
-                        )}
-                        复制
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <EntryMeta
-                  entry={selected}
-                  roles={roleNames}
-                  count={counts.get(selected.id)?.count}
-                  usage="long"
-                />
-                {selected.summary && <p className="lead">{selected.summary}</p>}
-              </div>
-              <div className="detail-body">
-                {selected.body && (
-                  <section className="reading">
-                    <h2 className="section-label">正文</h2>
-                    <pre>{selected.body}</pre>
-                  </section>
-                )}
-                {selected.kind === "stages" && (
-                  <div className="link-list">
-                    {entries.filter((r) => r.stageId === id).map(linkRow)}
-                  </div>
-                )}
-              </div>
-            </article>
           ) : (
-            listLayout &&
-            rows.length > 0 && (
-              <div className="detail-empty">
-                <FileText aria-hidden="true" />
-                {!searching && view === "roles"
-                  ? "选择一个角色打开工作台"
-                  : "选择一个条目查看全文"}
-              </div>
+            selected && (
+              <Reader
+                key={selected.id}
+                entry={selected}
+                meta={metaLine(
+                  selected,
+                  roleNames,
+                  counts.get(selected.id)?.count,
+                  !listLayout,
+                )}
+                copied={copiedId === selected.id}
+                copy={() => void copy(selected)}
+                openNotion={() => void openNotion(selected)}
+                close={listLayout ? undefined : back}
+                closeRef={backButton}
+              >
+                {selected.kind === "stages" && (
+                  <nav className="links">
+                    {entries
+                      .filter((e) => e.stageId === id)
+                      .map((e) => (
+                        <button key={e.id} onClick={() => open(e.id)}>
+                          {e.title}
+                        </button>
+                      ))}
+                  </nav>
+                )}
+              </Reader>
             )
           )}
         </div>
@@ -548,10 +423,7 @@ export function Library() {
           </p>
         )}
         {ready && !entries.length && !error && (
-          <p className="empty">
-            <FolderOpen aria-hidden="true" />
-            本机还没有组织目录
-          </p>
+          <p className="placeholder empty">本机还没有组织目录</p>
         )}
       </div>
     </main>
