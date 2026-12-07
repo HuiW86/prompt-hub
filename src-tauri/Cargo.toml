@@ -32,6 +32,8 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = "2.10"
 tauri-plugin-process = "2"
 rfd = { version = "0.16", default-features = false, features = ["common-controls-v6"] }
+# Hands validated Notion page links to the system browser (requirements D3).
+open = "5"
 serde = { version = "1", features = ["derive"] }
 # generate_context! embeds the updater pubkey via serde_json once
 # plugins.updater is configured (ADR-017), so it must be a direct dependency.

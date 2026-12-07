@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { readHotkey, saveHotkey } from "./ipc";
 import { useUpdaterStore } from "./updater";
+import type { useUsage } from "./useUsage";
 
-export function Preferences({ open }: { open: boolean }) {
+export function Preferences({
+  open,
+  usage: { report, unmapped },
+}: {
+  open: boolean;
+  usage: ReturnType<typeof useUsage>;
+}) {
   const [accelerator, setAccelerator] = useState("");
   const [registered, setRegistered] = useState<boolean | null>(null);
   const [hotkeyError, setHotkeyError] = useState("");
@@ -17,7 +24,7 @@ export function Preferences({ open }: { open: boolean }) {
     let current = true;
     void readHotkey().then(
       (hotkey) => {
-        if (!current) return;
+        if (!current || !hotkey) return;
         setAccelerator(hotkey.accelerator);
         setRegistered(hotkey.registered);
         setHotkeyError("");
@@ -123,6 +130,14 @@ export function Preferences({ open }: { open: boolean }) {
           <p role="alert">更新失败。{updater.error}</p>
         )}
       </div>
+      {report && report.migrated > 0 && (
+        <p className="pref-note">
+          已迁移 {report.migrated} 条使用记录
+          {unmapped + report.malformed > 0 &&
+            ` · 旧结构 ${unmapped + report.malformed} 条`}
+          {report.malformed > 0 && `（含异常数据 ${report.malformed} 条）`}
+        </p>
+      )}
     </section>
   );
 }

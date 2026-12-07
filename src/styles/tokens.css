@@ -89,6 +89,8 @@
   --org-icon-md: 16px;
   --org-control: 28px;
   --org-control-lg: 32px;
+  /* Primary copy targets (detail, HUD preview, role workbench preview). */
+  --org-control-xl: 36px;
   --org-hud-field: 44px;
   --org-rail: 208px;
   --org-rail-narrow: 172px;

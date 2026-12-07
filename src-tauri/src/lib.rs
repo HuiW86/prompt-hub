@@ -75,6 +75,8 @@ fn wake_main_window(app: &tauri::AppHandle) {
 #[cfg(desktop)]
 pub(crate) fn wake_on_main_thread(window: &tauri::WebviewWindow) {
     fit_to_active_monitor(window);
+    #[cfg(target_os = "macos")]
+    macos::unhide_without_activation();
     let _ = window.show();
     #[cfg(not(target_os = "macos"))]
     let _ = window.set_focus();
@@ -335,13 +337,27 @@ pub fn run() {
                             if event.state() != ShortcutState::Pressed {
                                 return;
                             }
-                            let Some(window) = app.get_webview_window("main") else {
-                                return;
+                            let hud = app.get_webview_window("main");
+                            let library = app.get_webview_window("library");
+                            let shown = |w: &Option<tauri::WebviewWindow>| {
+                                w.as_ref().is_some_and(|w| w.is_visible().unwrap_or(false))
                             };
-                            if window.is_visible().unwrap_or(false) {
-                                let _ = window.hide();
-                            } else {
-                                wake_main_window(app);
+                            let library_in_front = shown(&library)
+                                && library
+                                    .as_ref()
+                                    .is_some_and(|w| w.is_focused().unwrap_or(false));
+                            match org::hotkey_action(shown(&hud), library_in_front) {
+                                org::HotkeyAction::HideLibrary => {
+                                    if let Some(library) = &library {
+                                        let _ = org::hide(library);
+                                    }
+                                }
+                                org::HotkeyAction::HideHud => {
+                                    if let Some(hud) = &hud {
+                                        let _ = hud.hide();
+                                    }
+                                }
+                                org::HotkeyAction::WakeHud => wake_main_window(app),
                             }
                         })
                         .build(),
@@ -382,6 +398,7 @@ pub fn run() {
             org::org_usage_report,
             org::org_record_usage,
             org::open_org_library,
+            org::open_notion_url,
             org::system_accent,
             org::hide_window,
             hotkey::get_global_hotkey,

@@ -8,13 +8,12 @@ import {
   SearchField,
 } from "react-aria-components";
 import { listen } from "@tauri-apps/api/event";
-import { Search, LibraryBig, X } from "lucide-react";
-import { type Entry, labels, searchCatalog } from "./catalog";
-import { openLibrary, hideHud } from "./ipc";
+import { Search, LibraryBig, X, ExternalLink, Copy } from "lucide-react";
+import { type Entry, searchCatalog } from "./catalog";
+import { openLibrary, hideWindow, isNotionUrl, openInNotion } from "./ipc";
 import { useCatalog } from "./useCatalog";
 import { useUsage } from "./useUsage";
-import { EntryMeta } from "./EntryMeta";
-import { copiesBody, kindIcons } from "./kinds";
+import { copiesBody, kindIcons, metaLine } from "./kinds";
 const historyKey = "org-recent-copies";
 function recentIds(): string[] {
   try {
@@ -112,7 +111,7 @@ export function Hud() {
     }
     if (request !== activation.current) return;
     if (stay) setNotice("已复制");
-    else await hideHud().catch(() => setNotice("已复制，无法收起窗口。"));
+    else await hideWindow().catch(() => setNotice("已复制，无法收起窗口。"));
   }
   return (
     <main
@@ -137,7 +136,7 @@ export function Hud() {
           e.stopPropagation();
           if (actions) setActions(false);
           else if (query) setQuery("");
-          else void hideHud();
+          else void hideWindow();
         }
         if (e.metaKey && (e.code === "KeyK" || e.key.toLowerCase() === "k")) {
           e.preventDefault();
@@ -194,9 +193,6 @@ export function Hud() {
           </header>
           <div className="hud-content" data-preview={!overview || undefined}>
             <div className="results">
-              <h2 className="section-label">
-                {overview ? "全景" : `搜索结果 · ${rows.length}`}
-              </h2>
               <ListBox
                 aria-label={overview ? "全景" : "搜索结果"}
                 layout={overview ? "grid" : "stack"}
@@ -225,24 +221,41 @@ export function Hud() {
                         <strong>{row.title}</strong>
                         {row.summary && <small>{row.summary}</small>}
                       </span>
-                      <span className="option-kind">{labels[row.kind]}</span>
                     </ListBoxItem>
                   );
                 }}
               </ListBox>
             </div>
             {!overview && selected && (
-              <aside className="preview">
-                <span className="eyebrow">{labels[selected.kind]}</span>
-                <h2>{selected.title}</h2>
-                <EntryMeta
-                  entry={selected}
-                  roles={roleNames}
-                  count={counts.get(selected.id)?.count}
-                  usage="long"
-                />
-                {selected.summary && <p className="lead">{selected.summary}</p>}
-                {selected.body && <pre>{selected.body}</pre>}
+              <aside className="reader">
+                <header className="reader-head">
+                  <h2>{selected.title}</h2>
+                  <p className="meta">
+                    {metaLine(
+                      selected,
+                      roleNames,
+                      counts.get(selected.id)?.count,
+                      true,
+                    )}
+                  </p>
+                  {selected.summary && (
+                    <p className="meta">{selected.summary}</p>
+                  )}
+                  {copiesBody(selected) && (
+                    <div className="reader-actions">
+                      <button
+                        className="btn btn-primary"
+                        onClick={() => void activateEntry(selected)}
+                      >
+                        <Copy aria-hidden="true" />
+                        复制
+                      </button>
+                    </div>
+                  )}
+                </header>
+                {selected.body && (
+                  <pre className="reader-body">{selected.body}</pre>
+                )}
               </aside>
             )}
           </div>
@@ -250,7 +263,6 @@ export function Hud() {
       )}
       {actions && (
         <section className="actions">
-          <h2 className="section-label">动作</h2>
           <button
             className="link-row"
             ref={actionButton}
@@ -258,8 +270,26 @@ export function Hud() {
               void openLibrary(selected?.roleIds[0] || selected?.id || null)
             }
           >
+            <LibraryBig aria-hidden="true" />
             在资料库中查看
           </button>
+          {selected && isNotionUrl(selected.url) && (
+            <button
+              className="link-row"
+              onClick={() => {
+                const request = ++activation.current;
+                void openInNotion(selected.url).then(
+                  () => void hideWindow().catch(() => {}),
+                  () => {
+                    if (request === activation.current)
+                      setNotice("无法在 Notion 打开，请重试");
+                  },
+                );
+              }}
+            >
+              <ExternalLink aria-hidden="true" />在 Notion 打开
+            </button>
+          )}
         </section>
       )}
       <footer>

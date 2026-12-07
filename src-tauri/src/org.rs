@@ -87,5 +87,116 @@ pub(crate) fn system_accent() -> Option<[u8; 3]> {
 
 #[tauri::command]
 pub fn hide_window(window: tauri::WebviewWindow) -> Result<(), String> {
-    window.hide().map_err(|error| error.to_string())
+    hide(&window)
+}
+
+/// Hides a window and gives focus back to the previous app. The HUD is a
+/// non-activating panel, so hiding it is enough. The library is an ordinary
+/// window that activated this app, so on macOS the app is hidden too.
+pub(crate) fn hide(window: &tauri::WebviewWindow) -> Result<(), String> {
+    window.hide().map_err(|error| error.to_string())?;
+    #[cfg(target_os = "macos")]
+    if window.label() == "library" {
+        window
+            .app_handle()
+            .run_on_main_thread(crate::macos::hide_app)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum HotkeyAction {
+    HideLibrary,
+    HideHud,
+    WakeHud,
+}
+
+/// What the global hotkey does: a library in front is put away first, a
+/// visible HUD is dismissed, otherwise the HUD wakes. A library left open
+/// behind other apps does not block waking the HUD.
+pub(crate) fn hotkey_action(hud_visible: bool, library_in_front: bool) -> HotkeyAction {
+    if library_in_front {
+        HotkeyAction::HideLibrary
+    } else if hud_visible {
+        HotkeyAction::HideHud
+    } else {
+        HotkeyAction::WakeHud
+    }
+}
+
+/// Page links the catalog generator writes for Notion pages. Only these two
+/// origins may be handed to the OS opener (ADR requirements D3: the app links
+/// out to Notion, it never edits).
+const NOTION_ORIGINS: [&str; 2] = ["https://www.notion.so/", "https://app.notion.com/"];
+
+/// Whether `url` is a Notion page link that is safe to pass to the OS opener.
+/// The trailing slash in each origin pins the host, so `www.notion.so.evil.com`
+/// or `www.notion.so@evil.com` cannot pass; whitespace and control characters
+/// are refused so the launcher never sees a second argument or a line break.
+pub(crate) fn is_notion_url(url: &str) -> bool {
+    NOTION_ORIGINS
+        .iter()
+        .any(|origin| url.len() > origin.len() && url.starts_with(origin))
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+}
+
+#[tauri::command]
+pub async fn open_notion_url(url: String) -> Result<(), String> {
+    if !is_notion_url(&url) {
+        return Err("Only Notion page links can be opened".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || open::that(&url))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{hotkey_action, is_notion_url, HotkeyAction};
+
+    #[test]
+    fn hotkey_puts_the_front_library_away_before_touching_the_hud() {
+        assert_eq!(hotkey_action(false, true), HotkeyAction::HideLibrary);
+        assert_eq!(hotkey_action(true, true), HotkeyAction::HideLibrary);
+        assert_eq!(hotkey_action(true, false), HotkeyAction::HideHud);
+        // A library left behind other apps does not block waking the HUD.
+        assert_eq!(hotkey_action(false, false), HotkeyAction::WakeHud);
+    }
+
+    #[test]
+    fn accepts_notion_page_links() {
+        assert!(is_notion_url(
+            "https://www.notion.so/workspace/Page-c18dde0846e149479d8ae42ac3512774"
+        ));
+        assert!(is_notion_url(
+            "https://app.notion.com/p/c18dde0846e149479d8ae42ac3512774"
+        ));
+    }
+
+    #[test]
+    fn rejects_other_schemes_hosts_and_injection() {
+        for url in [
+            "",
+            "https://www.notion.so/",
+            "https://app.notion.com/",
+            "http://www.notion.so/page",
+            "https://notion.so/page",
+            "https://www.notion.so.evil.com/page",
+            "https://www.notion.so@evil.com/page",
+            "https://evil.com/https://www.notion.so/page",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "HTTPS://WWW.NOTION.SO/page",
+            "https://www.notion.so/page --args",
+            "https://www.notion.so/page\nrm",
+            "https://www.notion.so/page\0",
+            "https://www.notion.so/\\evil.com",
+        ] {
+            assert!(!is_notion_url(url), "accepted {url:?}");
+        }
+    }
 }
