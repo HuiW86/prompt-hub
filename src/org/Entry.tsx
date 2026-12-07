@@ -28,9 +28,10 @@ function moveFocus(event: KeyboardEvent<HTMLElement>, step: 1 | -1) {
 }
 
 /**
- * A list row: title, one faint line, and a copy button. Click or focus
- * selects; Enter or double-click copies. `hover` lets a parent follow the
- * pointer (the role workbench preview).
+ * A list row: title and one faint line. Click or focus selects. With `copy`,
+ * Enter or double-click copies and a quiet copy button appears on hover or
+ * focus; without it the row is plain navigation. `hover` lets a parent
+ * follow the pointer.
  */
 export function EntryRow({
   entry,
@@ -50,9 +51,10 @@ export function EntryRow({
   active: boolean;
   copied: boolean;
   select: () => void;
-  copy: () => void;
+  copy?: () => void;
   hover?: (inside: boolean) => void;
 }) {
+  const copyable = copy && entry.body ? copy : undefined;
   return (
     <li
       className="row"
@@ -66,25 +68,26 @@ export function EntryRow({
         aria-current={active || undefined}
         onClick={select}
         onFocus={select}
-        onDoubleClick={() => entry.body && copy()}
+        onDoubleClick={copyable}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") moveFocus(event, 1);
           else if (event.key === "ArrowUp") moveFocus(event, -1);
           else if (event.key === "Enter" && !event.repeat) {
+            if (!copyable) return;
             event.preventDefault();
-            if (entry.body) copy();
+            copyable();
           }
         }}
       >
         <strong>{title}</strong>
         {sub && <span>{sub}</span>}
       </button>
-      {entry.body && (
+      {copyable && (
         <button
           className="btn row-copy"
           data-done={copied || undefined}
           aria-label={copyLabel}
-          onClick={copy}
+          onClick={copyable}
         >
           <CopyLabel copied={copied} />
         </button>
@@ -162,7 +165,7 @@ export function NotionButton({
   if (!isNotionUrl(entry.url)) return null;
   return (
     <button
-      className="btn btn-quiet"
+      className="btn btn-secondary"
       aria-label="在 Notion 打开"
       onClick={open}
     >

@@ -388,7 +388,8 @@ export function Library() {
                     active={r.id === selected?.id}
                     copied={copiedId === r.id}
                     select={() => open(r.id)}
-                    copy={() => void copy(r)}
+                    // Roles are navigation here; their workbench does the copying.
+                    copy={r.kind === "roles" ? undefined : () => void copy(r)}
                     hover={r.kind === "roles" ? undefined : hover(r.id)}
                   />
                 ))}

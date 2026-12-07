@@ -139,16 +139,20 @@ export function RoleWorkbench({
               const n = tally(key);
               const core = phases.includes(key);
               if (!n && !core && key !== "全部") return null;
+              const gap = core && !n;
               return (
                 <button
                   key={key}
                   className="filter"
                   aria-pressed={filter === key}
-                  data-gap={(core && !n) || undefined}
+                  // A gap is drawn (dashed), not written, so pills stay short.
+                  aria-label={gap ? `${key} 待补充` : undefined}
+                  title={gap ? "待补充" : undefined}
+                  data-gap={gap || undefined}
                   onClick={() => setFilter(key)}
                 >
                   {key}
-                  <span>{core && !n ? "待补充" : n}</span>
+                  {!gap && <span>{n}</span>}
                 </button>
               );
             })}

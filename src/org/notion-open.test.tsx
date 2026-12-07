@@ -173,4 +173,16 @@ describe("open in Notion and visible gaps", () => {
     await waitFor(() => expect(copy).toHaveBeenCalledWith("输出方案交接清单"));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("hide_window"));
   });
+
+  it("styles every Notion button the same quiet secondary way", async () => {
+    render(<Library />);
+    fireEvent.click(await screen.findByRole("button", { name: "角色" }));
+    await screen.findByRole("article", { name: "架构师 工作台" });
+    const buttons = screen.getAllByRole("button", { name: "在 Notion 打开" });
+    expect(buttons.length).toBeGreaterThanOrEqual(2);
+    for (const button of buttons) {
+      expect(button).toHaveClass("btn", "btn-secondary");
+      expect(button).not.toHaveClass("btn-primary");
+    }
+  });
 });

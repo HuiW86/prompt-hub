@@ -182,4 +182,36 @@ describe("library P0 fixes", () => {
     expect(header("方案设计")).not.toHaveClass("muted");
     expect(screen.queryByRole("combobox")).toBeNull();
   });
+
+  it("keeps one primary on screen: no copy wall, quiet rows, one Notion style", async () => {
+    render(<Library />);
+    fireEvent.click(await screen.findByRole("button", { name: "角色" }));
+    const bench = await screen.findByRole("article", { name: "架构师 工作台" });
+    const roleRow = screen
+      .getByRole("button", { name: "架构师" })
+      .closest("li")!;
+    expect(within(roleRow).queryByRole("button", { name: /复制/ })).toBeNull();
+
+    const rowCopy = within(bench).getByRole("button", {
+      name: "复制「方案草图」",
+    });
+    expect(rowCopy).not.toHaveClass("btn-primary");
+    const primaries = document.querySelectorAll(".btn-primary");
+    expect(primaries).toHaveLength(1);
+    expect(within(reader()).getByRole("button", { name: "复制" })).toBe(
+      primaries[0],
+    );
+  });
+
+  it("draws an empty phase as a short dashed pill", async () => {
+    render(<Library />);
+    fireEvent.click(await screen.findByRole("button", { name: "角色" }));
+    const bench = await screen.findByRole("article", { name: "架构师 工作台" });
+    const pill = within(bench).getByRole("button", { name: "执行 待补充" });
+    expect(pill).toHaveTextContent(/^执行$/);
+    expect(pill).toHaveAttribute("data-gap");
+    expect(
+      within(bench).getByRole("button", { name: /^规划/ }),
+    ).toHaveTextContent("规划1");
+  });
 });
