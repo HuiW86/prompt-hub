@@ -142,12 +142,22 @@ window.addEventListener("load", async () => {
       );
       button("设置").click();
       const hotkey = await waitFor("hotkey not hydrated", () => {
-        const input = query(".preferences input[type=text]");
-        return input?.value === "Alt+Space" && input;
+        const field = query(".preferences .hotkey-field");
+        return field?.textContent === "⌥Space" && field;
       });
-      setText(hotkey, "Ctrl+Alt+J");
-      button("保存快捷键").click();
-      await waitFor("hotkey not saved", () => writes.includes("Ctrl+Alt+J"));
+      // Recorded by pressing the chord, saved at once.
+      hotkey.click();
+      await waitFor("hotkey not recording", () => hotkey.dataset.recording);
+      hotkey.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "j",
+          code: "KeyJ",
+          ctrlKey: true,
+          altKey: true,
+          bubbles: true,
+        }),
+      );
+      await waitFor("hotkey not saved", () => writes.includes("Control+Alt+J"));
       output.textContent = "PASS library role search, usage, copy and settings";
     }
   } catch (error) {

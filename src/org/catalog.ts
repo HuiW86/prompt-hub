@@ -98,7 +98,16 @@ export function searchCatalog(entries: Entry[], query: string) {
       .filter((entry) => entry.kind === "roles")
       .map((role) => [role.id, role.title]),
   );
-  return entries.filter((entry) => {
+  // Title hits first (exact, then prefix, then anywhere), so the thing the
+  // user named outranks everything that merely mentions it.
+  const whole = terms.join(" ");
+  const rank = (entry: Entry) => {
+    const title = entry.title.toLocaleLowerCase();
+    if (title === whole) return 0;
+    if (title.startsWith(terms[0])) return 1;
+    return terms.every((term) => title.includes(term)) ? 2 : 3;
+  };
+  const found = entries.filter((entry) => {
     const fields = [
       entry.title,
       entry.summary,
@@ -109,6 +118,8 @@ export function searchCatalog(entries: Entry[], query: string) {
     ].map((field) => field.toLocaleLowerCase());
     return terms.every((term) => fields.some((field) => field.includes(term)));
   });
+  const ranks = new Map(found.map((entry) => [entry.id, rank(entry)]));
+  return found.sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!);
 }
 import { catalogRow, validatePromptRoles } from "./catalog-contract";
 export { phases } from "./catalog-contract";

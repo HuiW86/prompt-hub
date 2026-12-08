@@ -1,20 +1,39 @@
 import { useEffect, useState } from "react";
 import { readHotkey, saveHotkey } from "./ipc";
+import { acceleratorFrom, defaultHotkey, hotkeyKeys } from "./hotkey";
 import { useUpdaterStore } from "./updater";
-import type { useUsage } from "./useUsage";
 
-export function Preferences({
-  open,
-  usage: { report, unmapped },
-}: {
-  open: boolean;
-  usage: ReturnType<typeof useUsage>;
-}) {
+export function Preferences({ open }: { open: boolean }) {
   const [accelerator, setAccelerator] = useState("");
   const [registered, setRegistered] = useState<boolean | null>(null);
   const [hotkeyError, setHotkeyError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [hotkeyStatus, setHotkeyStatus] = useState("");
   const updater = useUpdaterStore();
+
+  // Saved the moment a chord is pressed; on failure the app keeps the old
+  // shortcut (set_global_hotkey restores it), so nothing is lost.
+  async function save(next: string) {
+    setSaving(true);
+    setHotkeyError("");
+    setHotkeyStatus("");
+    try {
+      await saveHotkey(next);
+      setAccelerator(next);
+      setRegistered(true);
+      setHotkeyStatus("已生效");
+    } catch (error) {
+      setHotkeyError(`${String(error)}，仍使用原快捷键`);
+      const hotkey = await readHotkey().catch(() => null);
+      if (hotkey) {
+        setAccelerator(hotkey.accelerator);
+        setRegistered(hotkey.registered);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     void useUpdaterStore.getState().check();
@@ -28,6 +47,7 @@ export function Preferences({
         setAccelerator(hotkey.accelerator);
         setRegistered(hotkey.registered);
         setHotkeyError("");
+        setHotkeyStatus("");
       },
       () => {
         if (current) setHotkeyError("无法读取唤起快捷键。");
@@ -45,44 +65,70 @@ export function Preferences({
       aria-label="设置"
     >
       <h1>设置</h1>
-      <form
-        className="pref-group"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setSaving(true);
-          try {
-            await saveHotkey(accelerator.trim());
-            setRegistered(true);
-            setHotkeyError("");
-          } catch (error) {
-            setHotkeyError(String(error));
-            const hotkey = await readHotkey().catch(() => null);
-            if (hotkey) setRegistered(hotkey.registered);
-          } finally {
-            setSaving(false);
-          }
-        }}
-      >
-        <label className="pref-field">
-          <span className="pref-label">唤起快捷键</span>
-          <input
-            className="text-field"
-            type="text"
-            value={accelerator}
-            onChange={(event) => setAccelerator(event.target.value)}
-            placeholder="Alt+Space"
-          />
-        </label>
+      <div className="pref-group">
+        <span className="pref-label" id="hotkey-label">
+          唤起快捷键
+        </span>
         <button
-          className="btn"
-          type="submit"
-          disabled={saving || !accelerator.trim()}
+          className="hotkey-field"
+          aria-labelledby="hotkey-label"
+          aria-describedby="hotkey-status"
+          data-recording={recording || undefined}
+          disabled={saving}
+          onClick={() => {
+            setRecording(true);
+            setHotkeyStatus("");
+            setHotkeyError("");
+          }}
+          onBlur={() => setRecording(false)}
+          onKeyDown={(event) => {
+            if (!recording) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const plain =
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.altKey &&
+              !event.shiftKey;
+            if (event.key === "Escape" && plain) {
+              setRecording(false);
+              return;
+            }
+            const next = acceleratorFrom(event.nativeEvent);
+            if (next) {
+              setRecording(false);
+              void save(next);
+            } else if (plain && event.key.length === 1)
+              setHotkeyError("请同时按住 ⌘、⌥、⌃ 或 ⇧ 中的至少一个");
+          }}
         >
-          保存快捷键
+          {recording
+            ? "请按下新的快捷键…"
+            : accelerator
+              ? hotkeyKeys(accelerator).map((key) => <kbd key={key}>{key}</kbd>)
+              : "未设置"}
         </button>
-        {registered === false && <p role="alert">唤起快捷键未注册。</p>}
-        {hotkeyError && <p role="alert">{hotkeyError}</p>}
-      </form>
+        {!recording &&
+          accelerator &&
+          accelerator.toLowerCase() !== defaultHotkey.toLowerCase() && (
+            <button
+              className="btn btn-quiet"
+              disabled={saving}
+              onClick={() => void save(defaultHotkey)}
+            >
+              恢复默认
+            </button>
+          )}
+        <p id="hotkey-status" className="pref-hint" role="status">
+          {recording
+            ? hotkeyError || "按 esc 取消"
+            : hotkeyError ||
+              hotkeyStatus ||
+              (registered === false
+                ? "快捷键未生效，请点按上方重新设置"
+                : "点按上方即可更换")}
+        </p>
+      </div>
       <div className="pref-group">
         <label className="pref-check">
           <input
@@ -130,14 +176,6 @@ export function Preferences({
           <p role="alert">更新失败。{updater.error}</p>
         )}
       </div>
-      {report && report.migrated > 0 && (
-        <p className="pref-note">
-          已迁移 {report.migrated} 条使用记录
-          {unmapped + report.malformed > 0 &&
-            ` · 旧结构 ${unmapped + report.malformed} 条`}
-          {report.malformed > 0 && `（含异常数据 ${report.malformed} 条）`}
-        </p>
-      )}
     </section>
   );
 }

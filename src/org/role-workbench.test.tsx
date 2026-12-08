@@ -256,16 +256,48 @@ describe("role workbench", () => {
     expect(previewTitle()).toHaveTextContent("写 ADR");
   });
 
-  it("copies with Enter or a double-click on the row", async () => {
+  it("copies assets with Enter or a double-click on the row", async () => {
     const bench = await openRole("架构师");
     fireEvent.keyDown(within(bench).getByRole("button", { name: "随手记录" }), {
       key: "Enter",
     });
     await waitFor(() => expect(copy).toHaveBeenCalledWith("记录今天的决定"));
+    copy.mockClear();
     fireEvent.doubleClick(
-      within(bench).getByRole("button", { name: "技术方案" }),
+      within(bench).getByRole("button", { name: "方案草图" }),
+    );
+    await waitFor(() => expect(copy).toHaveBeenCalledWith("画出三个候选方案"));
+  });
+
+  it("only shows a deliverable on Enter, as the HUD does, and copies it from the reader", async () => {
+    const bench = await openRole("架构师");
+    const row = within(bench).getByRole("button", { name: "技术方案" });
+    copy.mockClear();
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: "Enter" });
+    fireEvent.doubleClick(row);
+    expect(previewTitle()).toHaveTextContent("技术方案");
+    expect(copy).not.toHaveBeenCalled();
+    expect(
+      within(bench).queryByRole("button", { name: "复制「技术方案」" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      within(bench).getByRole("button", { name: /^(复制|已复制)$/ }),
     );
     await waitFor(() => expect(copy).toHaveBeenCalledWith("方案模板"));
+  });
+
+  it("pressing the chosen phase again returns to 全部", async () => {
+    const bench = await openRole("架构师");
+    const filters = within(bench).getByRole("group", { name: "按环节筛选" });
+    const first = within(filters).getAllByRole("button")[1];
+    fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    expect(
+      within(filters).getByRole("button", { name: /^全部/ }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("copies the previewed body with the big 复制 button and confirms it", async () => {

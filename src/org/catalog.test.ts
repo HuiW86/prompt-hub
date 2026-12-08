@@ -20,4 +20,16 @@ describe("local catalog boundary", () => {
     expect(() => parseCatalog([{ ...item, kind: "constructor" }])).toThrow();
     expect(() => parseCatalog([null])).toThrow();
   });
+  it("ranks title hits above entries that only mention the query", () => {
+    const rows = parseCatalog([
+      { id: "d", kind: "deliverables", title: "技术方案", body: "架构师填写" },
+      { id: "a", kind: "roles", title: "架构师" },
+      { id: "x", kind: "prompts", title: "请架构师评审", body: "…" },
+    ]);
+    expect(searchCatalog(rows, "架构师").map((row) => row.id)).toEqual([
+      "a",
+      "x",
+      "d",
+    ]);
+  });
 });
