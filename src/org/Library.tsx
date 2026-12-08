@@ -15,7 +15,7 @@ import { useUsage } from "./useUsage";
 import { Preferences } from "./Preferences";
 import { useUpdaterStore } from "./updater";
 import { EntryRow, Reader } from "./Entry";
-import { metaLine } from "./kinds";
+import { copiesBody, metaLine } from "./kinds";
 import { hideWindow, openInNotion } from "./ipc";
 import { RoleWorkbench } from "./RoleWorkbench";
 import { useHoverIntent } from "./useHoverIntent";
@@ -47,7 +47,7 @@ function Matrix({
   const path = flows.find((f) => f.id === flow)?.stageIds;
   const muted = (id: string) => (path && !path.includes(id) ? "muted" : "");
   if (!roles.length || !stages.length)
-    return <p className="placeholder">目录中尚无角色或阶段。</p>;
+    return <p className="placeholder">目录里还没有角色或阶段。</p>;
   return (
     <section
       className="matrix"
@@ -69,7 +69,8 @@ function Matrix({
               key={f.id}
               className="filter"
               aria-pressed={flow === f.id}
-              onClick={() => setFlow(f.id)}
+              // Pressing the chosen template again goes back to 全部.
+              onClick={() => setFlow(flow === f.id ? "" : f.id)}
             >
               {f.title}
             </button>
@@ -119,17 +120,34 @@ function Matrix({
           ))}
         </TableBody>
       </Table>
-      <div className="gates">
-        {of("gates").map((g) => (
-          <button
-            className="btn btn-quiet"
-            key={g.id}
-            onClick={() => open(g.id)}
-          >
-            {g.title}
-          </button>
+      <p className="legend">
+        {Object.entries(marks).map(([mark, name]) => (
+          <span key={mark}>
+            <span className="raci" data-mark={mark}>
+              {mark}
+            </span>
+            {name}
+          </span>
         ))}
-      </div>
+        <span>
+          <span className="raci">—</span>
+          待分工
+        </span>
+      </p>
+      {of("gates").length > 0 && (
+        <div className="gates" role="group" aria-label="门">
+          <span className="gates-label">门</span>
+          {of("gates").map((g) => (
+            <button
+              className="btn btn-quiet"
+              key={g.id}
+              onClick={() => open(g.id)}
+            >
+              {g.title}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -142,6 +160,9 @@ export function Library() {
   const [preferences, setPreferences] = useState(false),
     [view, setView] = useState<"matrix" | Kind>("matrix"),
     [id, setId] = useState(""),
+    // Set when the HUD asks to show an asset: open its role's workbench with
+    // that asset in the reader instead of a bare page.
+    [jump, setJump] = useState(""),
     [query, setQuery] = useState(""),
     // Fresh objects, so a repeated message restarts its timer.
     [notice, setNotice] = useState<{ text: string } | null>(null),
@@ -166,8 +187,12 @@ export function Library() {
   const rows = groups ? groups.flatMap((g) => g.roles) : found;
   // A non-empty list always shows something: the first row until one is
   // chosen (Apple Notes).
-  const selected =
-    entries.find((e) => e.id === id) ?? (listLayout ? rows[0] : undefined);
+  const target = entries.find((e) => e.id === id);
+  const owner =
+    jump && jump === id && target && target.kind !== "roles"
+      ? entries.find((e) => e.kind === "roles" && target.roleIds.includes(e.id))
+      : undefined;
+  const selected = owner ?? target ?? (listLayout ? rows[0] : undefined);
   const workbench = selected?.kind === "roles";
   const roleNames = new Map(
     entries.filter((e) => e.kind === "roles").map((r) => [r.id, r.title]),
@@ -193,11 +218,15 @@ export function Library() {
   const { reload: reloadUsage } = usage;
   useEffect(() => {
     const subscription = listen<string | null>("org-open", ({ payload }) => {
-      setQuery("");
-      setId(payload ?? "");
-      setView("matrix");
-      setPreferences(false);
       setNotice(null);
+      // Opened without a target: keep the reader where they left off.
+      if (payload) {
+        setQuery("");
+        setId(payload);
+        setJump(payload);
+        setView("matrix");
+        setPreferences(false);
+      }
       void reload();
       void reloadUsage();
     });
@@ -209,15 +238,18 @@ export function Library() {
   function open(key: string) {
     if (key === id) return;
     origin.current = document.activeElement as HTMLElement;
+    setJump("");
     setId(key);
   }
   function back() {
+    setJump("");
     setId("");
     requestAnimationFrame(() => origin.current?.focus());
   }
   function go(next: "matrix" | Kind) {
     setPreferences(false);
     setView(next);
+    setJump("");
     setId("");
     setQuery("");
   }
@@ -263,8 +295,8 @@ export function Library() {
       active={r.id === selected?.id}
       copied={copiedId === r.id}
       select={() => open(r.id)}
-      // Roles are navigation here; their workbench does the copying.
-      copy={r.kind === "roles" ? undefined : () => void copy(r)}
+      // Enter does what it does in the HUD: copy assets, open structure.
+      copy={copiesBody(r) ? () => void copy(r) : undefined}
       hover={r.kind === "roles" ? undefined : hover(r.id)}
     />
   );
@@ -274,6 +306,8 @@ export function Library() {
       className="library"
       onKeyDownCapture={(e) => {
         if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+        // The shortcut recorder in 设置 takes every key while it listens.
+        if ((e.target as HTMLElement).dataset?.recording) return;
         if (e.key === "Escape") {
           // Peel one layer per press; with nothing left, put the library away.
           if (preferences) setPreferences(false);
@@ -327,7 +361,7 @@ export function Library() {
         <button
           className="nav-item nav-settings"
           aria-current={preferences ? "page" : undefined}
-          onClick={() => setPreferences(true)}
+          onClick={() => setPreferences((open) => !open)}
         >
           设置
           {updateAvailable && (
@@ -335,7 +369,7 @@ export function Library() {
           )}
         </button>
       </nav>
-      <Preferences open={preferences} usage={usage} />
+      <Preferences open={preferences} />
       <div className="workspace" hidden={preferences}>
         <header className="toolbar">
           <label className="search-field">
@@ -343,7 +377,7 @@ export function Library() {
             <input
               ref={search}
               aria-label="搜索资料库"
-              placeholder="搜索"
+              placeholder="搜索提示词、角色、门和交付物…"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -359,8 +393,13 @@ export function Library() {
                     ?.focus();
                 }
                 if (e.key !== "Enter" || e.repeat || !searching) return;
-                const first = rows.find((r) => r.body);
-                if (first) void copy(first);
+                // Same as the HUD: the top result's main action.
+                const first = rows[0];
+                if (first && copiesBody(first)) void copy(first);
+                else if (first)
+                  document
+                    .querySelector<HTMLElement>(".collection .row-main")
+                    ?.focus();
                 else if (!rows.length && ready && !error)
                   void record({ type: "search_miss", query }).catch(() =>
                     flash("搜索记录保存失败。"),
@@ -397,89 +436,99 @@ export function Library() {
             </button>
           </p>
         )}
-        <div
-          className="panes"
-          data-layout={listLayout ? "list" : "matrix"}
-          data-workbench={workbench || undefined}
-        >
+        {ready && !entries.length && !error ? (
+          <div className="placeholder empty">
+            <p>本机还没有组织目录</p>
+            <p>在 Notion 维护的组织内容同步到本机后，会自动出现在这里。</p>
+          </div>
+        ) : (
           <div
-            className="collection"
-            data-rows
-            hidden={workbench && !listLayout}
+            className="panes"
+            data-layout={listLayout ? "list" : "matrix"}
+            data-workbench={workbench || undefined}
           >
-            {!listLayout ? (
-              <Matrix entries={entries} open={open} />
-            ) : rows.length ? (
-              groups ? (
-                groups.map((g) => (
-                  <section key={g.name} className="group" aria-label={g.name}>
-                    <h3>{g.name}</h3>
-                    <ul className="rows">{g.roles.map(row)}</ul>
-                  </section>
-                ))
+            <div
+              className="collection"
+              data-rows
+              hidden={workbench && !listLayout}
+            >
+              {!listLayout ? (
+                <Matrix entries={entries} open={open} />
+              ) : rows.length ? (
+                groups ? (
+                  groups.map((g) => (
+                    <section key={g.name} className="group" aria-label={g.name}>
+                      <h3>{g.name}</h3>
+                      <ul className="rows">{g.roles.map(row)}</ul>
+                    </section>
+                  ))
+                ) : (
+                  <ul className="rows">{rows.map(row)}</ul>
+                )
               ) : (
-                <ul className="rows">{rows.map(row)}</ul>
-              )
+                <p className="placeholder">
+                  {!ready
+                    ? "正在读取目录…"
+                    : searching
+                      ? "没有匹配的条目"
+                      : view !== "matrix" && `目录里还没有${labels[view]}`}
+                </p>
+              )}
+            </div>
+            {workbench ? (
+              <RoleWorkbench
+                // A HUD jump into an open workbench remounts it on the asset.
+                key={owner ? `${selected.id}/${id}` : selected.id}
+                role={selected}
+                initialPreview={owner ? id : undefined}
+                entries={entries}
+                back={listLayout ? undefined : back}
+                backRef={backButton}
+                counts={counts}
+                copiedId={copiedId}
+                copy={(entry) => void copy(entry)}
+                openNotion={(entry) => void openNotion(entry)}
+                onPreview={(entry) => {
+                  previewed.current = entry;
+                }}
+              />
             ) : (
-              <p className="placeholder">
-                {ready ? "没有条目" : "正在读取目录…"}
-              </p>
+              selected && (
+                <Reader
+                  key={selected.id}
+                  entry={selected}
+                  meta={metaLine(
+                    selected,
+                    roleNames,
+                    counts.get(selected.id)?.count,
+                    !listLayout,
+                  )}
+                  copied={copiedId === selected.id}
+                  copy={() => void copy(selected)}
+                  openNotion={() => void openNotion(selected)}
+                  close={listLayout ? undefined : back}
+                  closeRef={backButton}
+                >
+                  {selected.kind === "stages" && (
+                    <nav className="links">
+                      {entries
+                        .filter((e) => e.stageId === selected.id)
+                        .map((e) => (
+                          <button key={e.id} onClick={() => open(e.id)}>
+                            {e.title}
+                          </button>
+                        ))}
+                    </nav>
+                  )}
+                </Reader>
+              )
             )}
           </div>
-          {workbench ? (
-            <RoleWorkbench
-              key={selected.id}
-              role={selected}
-              entries={entries}
-              back={listLayout ? undefined : back}
-              backRef={backButton}
-              counts={counts}
-              copiedId={copiedId}
-              copy={(entry) => void copy(entry)}
-              openNotion={(entry) => void openNotion(entry)}
-              onPreview={(entry) => {
-                previewed.current = entry;
-              }}
-            />
-          ) : (
-            selected && (
-              <Reader
-                key={selected.id}
-                entry={selected}
-                meta={metaLine(
-                  selected,
-                  roleNames,
-                  counts.get(selected.id)?.count,
-                  !listLayout,
-                )}
-                copied={copiedId === selected.id}
-                copy={() => void copy(selected)}
-                openNotion={() => void openNotion(selected)}
-                close={listLayout ? undefined : back}
-                closeRef={backButton}
-              >
-                {selected.kind === "stages" && (
-                  <nav className="links">
-                    {entries
-                      .filter((e) => e.stageId === selected.id)
-                      .map((e) => (
-                        <button key={e.id} onClick={() => open(e.id)}>
-                          {e.title}
-                        </button>
-                      ))}
-                  </nav>
-                )}
-              </Reader>
-            )
-          )}
-        </div>
+        )}
         {notice && (
           <p role="status" className="toast">
             {notice.text}
           </p>
-        )}
-        {ready && !entries.length && !error && (
-          <p className="placeholder empty">本机还没有组织目录</p>
         )}
       </div>
     </main>
