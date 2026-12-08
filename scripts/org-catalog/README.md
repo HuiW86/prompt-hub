@@ -1,22 +1,27 @@
 # 组织目录 M3②
 
-第一版覆盖角色库与提示词库。生成器写入组织仓库的 `catalog/roles.json` 与
-`catalog/prompts.json`。每库包含 `schemaVersion: 1`、`library`、两库共用的内容
-SHA-256 `generation` 和 `rows`。每行包含 Notion 页面 `id`（小写、无连字符）、
-`url` 和沿用 Notion 字段名的 `properties`。Mac 同时读取同一代的两库，仍支持
-M3③ 的原型数组。
+生成器读取 Notion 的 8 个数据源（角色、提示词、生命周期阶段、交付物、流程模板、
+技能、资源中心、角色分工 RACI），写入组织仓库 `catalog/` 下 8 个文件：`roles`、
+`prompts`、`stages`、`gates`、`deliverables`、`flows`、`skills`、`resources`
+（[ADR-041](../../docs/adr/041-catalog-contract-all-libraries.md)）。每个文件包含
+`schemaVersion: 1`、`library`、全部文件共用的内容 SHA-256 `generation` 和 `rows`。
+每行包含 Notion 页面 `id`（小写、无连字符）、`url` 和沿用 Notion 字段名的
+`properties`。
 
-| 库 | Notion 字段及类型 | 内容规则 |
-| --- | --- | --- |
-| 角色 | 名称（title）、系统提示词（rich_text） | 名称必填，系统提示词可留空 |
-| 提示词 | 名称（title）、正文和什么时候用（rich_text）、环节（select）、角色（relation） | 名称、正文必填，环节采用规划、执行、检查、改进或标准，可留空。角色可留空表示组织公共，也可关联多个角色 |
+字段清单只有一份：`src/org/catalog-contract.ts` 的 `catalogFields`，生成器、
+应用和插件生成器共用。派生规则：
+
+- **门**：Notion 没有门库。阶段库上的自主度等级、放行条件、必须满足、应该满足、
+  把关人移到 `gates.json`，每个阶段一道门，`id` 为 `gate-<阶段 ID>`。
+- **RACI**：每行恰一个角色、一个阶段、一个关系，写入 `roles[].raci`
+  （`{阶段 ID: R/A/C/I}`），冲突即中止。
+- **排序**：行按页面 ID 排序；流程模板的入口与经过阶段、RACI 键按阶段「顺序」
+  排序；其他关系按 ID 排序。
 
 提示词库有「本地 ID」（rich_text）时，生成器保留该字段，用于关联 0.3.1 的
-使用记录。旧快照可以省略此字段。
-
-正文按 Notion 富文本片段原样拼接，保留空格和换行。两个库按页面 ID 排序，
-角色关联也按 ID 排序。生成器校验字段类型、非空值、重复 ID、关联目标库和
-关联页面。每库单次删除超过上次条目的 20% 会中止生成。
+使用记录。正文按 Notion 富文本片段原样拼接，保留空格和换行。生成器校验字段类型、
+枚举值、重复 ID、关系目标库和关系页面。每库单次删除超过上次条目的 20% 会中止
+生成。首次运行可覆盖建仓时的扁平数组文件。
 
 ## 使用快照验证
 
@@ -28,19 +33,21 @@ pnpm install --frozen-lockfile
 pnpm org:catalog --snapshot scripts/org-catalog/fixtures/snapshot.json --org-repo /tmp/prompt-hub-org-fixture
 ```
 
-真实快照使用同样的 JSON 输入契约。根对象的 `schemaVersion` 为 1，`libraries.roles`
-和 `libraries.prompts` 各包括 Notion data source 的 `id`、`properties` 和完整的
+真实快照使用同样的 JSON 输入契约。根对象的 `schemaVersion` 为 1，`libraries`
+下 8 个库（`roles`、`prompts`、`stages`、`deliverables`、`flows`、`skills`、
+`resources`、`raci`）各包括 Notion data source 的 `id`、`properties` 和完整的
 `pages`。属性与页面对象采用 Notion API 返回结构。使用已读取完整且
 `has_more: false` 的关系属性。把真实快照存放在本项目工作树以外。
 
 ## 接入 Notion 与定时发布
 
-设置只读集成的 `NOTION_TOKEN`，授权集成访问两个库，再设置
-`NOTION_ROLES_DATA_SOURCE_ID` 与 `NOTION_PROMPTS_DATA_SOURCE_ID`。两个 ID
-采用 Notion data source ID。运行 `pnpm org:catalog --org-repo <本地组织仓库路径>`
+设置只读集成的 `NOTION_TOKEN`，授权集成访问 8 个库，再为每个库设置
+`NOTION_<库>_DATA_SOURCE_ID`：`ROLES`、`PROMPTS`、`STAGES`、`DELIVERABLES`、
+`FLOWS`、`SKILLS`、`RESOURCES`、`RACI`。ID 采用 Notion data source ID，缺任何
+一个都会报错退出。运行 `pnpm org:catalog --org-repo <本地组织仓库路径>`
 即可直接读取 Notion。生产接入前可先在临时目录运行并校对字段名、类型和关系。
 
-GitHub Actions 使用同名变量存放两个 data source ID，用 Secrets 存放
+GitHub Actions 使用同名变量存放 8 个 data source ID，用 Secrets 存放
 `NOTION_TOKEN` 和 `ORG_REPO_TOKEN`。后者需要私有组织仓库的 Contents 读写权限。
 私有仓库需有初始提交和默认分支。工作流每半小时运行一次，也可从本项目
 默认分支手动触发。校验通过且生成内容有变动时，工作流提交目录并在提交中
