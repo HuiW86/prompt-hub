@@ -224,6 +224,8 @@ related:
 | `.github/workflows/release.yml` | 发布出包——tag 触发 two-job 隔离，双架构 + minisign 签名 + latest.json（ADR-017） | active（2026-06-19）|
 | `src/styles/token-gate.test.ts` | CSS token 守门，检查组件 CSS 的尺寸、颜色和动画时长 | active |
 | `src/org/ipc-contract.test.ts` | 组织端 Rust 命令、Tauri 注册表与前端调用契约 | active |
+| `src/org/hotkey.ts` | 设置里录制唤起快捷键：按键转快捷键字符串与 macOS 符号显示 | active |
+| `src/org/ux-principles.test.tsx` | 八条体验原则的回归测试（快捷键录制、筛选可收回、HUD 跳转、空态与图例） | active |
 | B2 分离、软删除、密度、主题一致性 | 0.3.1 的旧产品守门 | M3⑤ 退役 |
 
 ---

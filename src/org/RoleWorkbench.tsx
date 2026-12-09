@@ -2,7 +2,7 @@ import { useEffect, useState, type Ref } from "react";
 import { ArrowLeft } from "lucide-react";
 import { labels, phases, type Entry, type Kind } from "./catalog";
 import { EntryRow, NotionButton, Reader } from "./Entry";
-import { metaLine } from "./kinds";
+import { copiesBody, metaLine } from "./kinds";
 import { useHoverIntent } from "./useHoverIntent";
 
 const marks: Record<string, string> = {
@@ -24,6 +24,7 @@ const noRoles = new Map<string, string>();
  */
 export function RoleWorkbench({
   role,
+  initialPreview,
   entries,
   back,
   backRef,
@@ -34,6 +35,8 @@ export function RoleWorkbench({
   onPreview,
 }: {
   role: Entry;
+  /** An asset to show first, e.g. the one the HUD asked to see. */
+  initialPreview?: string;
   entries: Entry[];
   back?: () => void;
   backRef: Ref<HTMLButtonElement>;
@@ -58,7 +61,7 @@ export function RoleWorkbench({
   );
 
   const first = role.body ? role : (prompts[0] ?? linked[0]);
-  const [previewId, setPreviewId] = useState(first?.id ?? "");
+  const [previewId, setPreviewId] = useState(initialPreview ?? first?.id ?? "");
   const previewed =
     previewId === role.id
       ? role
@@ -79,7 +82,8 @@ export function RoleWorkbench({
       active={previewed?.id === entry.id}
       copied={copiedId === entry.id}
       select={() => setPreviewId(entry.id)}
-      copy={() => copy(entry)}
+      // Enter copies assets, as everywhere; structure only shows in the reader.
+      copy={copiesBody(entry) ? () => copy(entry) : undefined}
       hover={hover(entry.id)}
       {...props}
     />
@@ -124,6 +128,7 @@ export function RoleWorkbench({
           <ul className="rows">
             {row(role, {
               title: systemPrompt,
+              copy: () => copy(role),
               sub: role.body.trim().split("\n")[0],
               copyLabel: "复制系统提示词",
             })}
@@ -149,7 +154,8 @@ export function RoleWorkbench({
                   aria-label={gap ? `${key} 待补充` : undefined}
                   title={gap ? "待补充" : undefined}
                   data-gap={gap || undefined}
-                  onClick={() => setFilter(key)}
+                  // Pressing the chosen phase again goes back to 全部.
+                  onClick={() => setFilter(filter === key ? "全部" : key)}
                 >
                   {key}
                   {!gap && <span>{n}</span>}

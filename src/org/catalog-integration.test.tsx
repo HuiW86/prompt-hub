@@ -119,16 +119,15 @@ describe("organization UI with the generated Notion catalog", () => {
     await waitFor(() => expect(copy).toHaveBeenCalledWith(fullBody));
     expect(await screen.findByRole("status")).toHaveTextContent("已复制");
     expect(await screen.findByText(/已使用 74 次/)).toBeVisible();
+    // A one-off migration tally is no use day to day, so 设置 leaves it out.
     fireEvent.click(screen.getByRole("button", { name: "设置" }));
-    expect(
-      screen.getByText(/已迁移 80 条使用记录.*旧结构 7 条.*异常数据 3 条/),
-    ).toBeVisible();
+    expect(screen.queryByText(/已迁移/)).not.toBeInTheDocument();
   });
 
   it("records a search miss only when the user submits a query without a match", async () => {
     render(<Library />);
     const field = screen.getByRole("textbox", { name: "搜索资料库" });
-    await screen.findByText("目录中尚无角色或阶段。");
+    await screen.findByText("目录里还没有角色或阶段。");
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("org_usage_report"),
     );

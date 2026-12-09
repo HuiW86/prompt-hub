@@ -90,16 +90,24 @@ export function Hud() {
     });
     return () => observer.disconnect();
   }, [actions, ready]);
-  async function activateEntry(row: Entry, stay = false) {
+  /** Enter: copy an asset, open structure in the library. The reader's
+   *  复制 button passes `copy` to copy any body, as in the library. */
+  async function activateEntry(
+    row: Entry,
+    stay = false,
+    copy = copiesBody(row),
+  ) {
     const request = ++activation.current;
+    if (!copy) {
+      await openLibrary(row.id).catch(() => {
+        if (request === activation.current) setNotice("无法打开资料库，请重试");
+      });
+      return;
+    }
     try {
-      if (!copiesBody(row)) {
-        await openLibrary(row.id);
-        return;
-      }
       await navigator.clipboard.writeText(row.body);
     } catch {
-      if (request === activation.current) setNotice("操作失败，请重试");
+      if (request === activation.current) setNotice("复制失败，请重试");
       return;
     }
     try {
@@ -186,7 +194,11 @@ export function Hud() {
               className="icon-btn"
               title="打开资料库"
               aria-label="打开资料库"
-              onClick={() => void openLibrary()}
+              onClick={() =>
+                void openLibrary().catch(() =>
+                  setNotice("无法打开资料库，请重试"),
+                )
+              }
             >
               <LibraryBig aria-hidden="true" />
             </button>
@@ -241,11 +253,13 @@ export function Hud() {
                   {selected.summary && (
                     <p className="meta">{selected.summary}</p>
                   )}
-                  {copiesBody(selected) && (
+                  {selected.body && (
                     <div className="reader-actions">
                       <button
                         className="btn btn-primary"
-                        onClick={() => void activateEntry(selected)}
+                        onClick={() =>
+                          void activateEntry(selected, false, true)
+                        }
                       >
                         <Copy aria-hidden="true" />
                         复制
@@ -266,8 +280,11 @@ export function Hud() {
           <button
             className="link-row"
             ref={actionButton}
+            // The library opens the asset inside its role's workbench.
             onClick={() =>
-              void openLibrary(selected?.roleIds[0] || selected?.id || null)
+              void openLibrary(selected?.id ?? null).catch(() =>
+                setNotice("无法打开资料库，请重试"),
+              )
             }
           >
             <LibraryBig aria-hidden="true" />
@@ -296,18 +313,20 @@ export function Hud() {
         <span role="status">{notice || error || usageError}</span>
         {error && (
           <button className="btn" onClick={() => void reload()}>
-            重新读取
+            重试
           </button>
         )}
         {usageError && (
           <button className="btn" onClick={() => void reloadUsage()}>
-            重试读取使用记录
+            重试
           </button>
         )}
-        <span className="hint">
-          <kbd>↵</kbd>
-          {selected && copiesBody(selected) ? "复制" : "打开"}
-        </span>
+        {selected && (
+          <span className="hint">
+            <kbd>↵</kbd>
+            {copiesBody(selected) ? "复制" : "在资料库打开"}
+          </span>
+        )}
         {selected && copiesBody(selected) && (
           <span className="hint">
             <kbd>⌘</kbd>
