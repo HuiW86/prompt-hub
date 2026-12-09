@@ -38,8 +38,7 @@ export function parseCatalog(data: unknown): Entry[] {
     )
       throw Error("目录条目的名称、类型或唯一标识无效");
     const formal = row.properties !== undefined;
-    if (formal && row.kind !== "roles" && row.kind !== "prompts")
-      throw Error("目录条目的类型无效");
+    if (formal && row.kind === "standards") throw Error("目录条目的类型无效");
     const fields = formal ? catalogRow(row.kind, row) : row;
     if (
       typeof fields.id !== "string" ||
@@ -73,8 +72,8 @@ export function parseCatalog(data: unknown): Entry[] {
       stageId: field("stageId"),
       phase: field("phase"),
       raci,
-      stageIds: Array.isArray(row.stageIds)
-        ? row.stageIds.filter((id: unknown) => typeof id === "string")
+      stageIds: Array.isArray(fields.stageIds)
+        ? fields.stageIds.filter((id: unknown) => typeof id === "string")
         : [],
       url: field("url"),
       category: field("category").trim(),

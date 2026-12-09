@@ -4,8 +4,16 @@
     "roles": {
       "id": "15df7134-14fb-401a-9774-7e1be5fdb727",
       "properties": {
-        "名称": { "id": "title", "type": "title", "title": {} },
-        "系统提示词": { "id": "SysP", "type": "rich_text", "rich_text": {} }
+        "名称": {
+          "id": "title",
+          "type": "title",
+          "title": {}
+        },
+        "系统提示词": {
+          "id": "SysP",
+          "type": "rich_text",
+          "rich_text": {}
+        }
       },
       "pages": [
         {
@@ -15,10 +23,21 @@
           "archived": false,
           "in_trash": false,
           "properties": {
-            "名称": { "type": "title", "title": [{ "plain_text": "架构师" }] },
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "架构师"
+                }
+              ]
+            },
             "系统提示词": {
               "type": "rich_text",
-              "rich_text": [{ "plain_text": "比较设计约束与权衡。" }]
+              "rich_text": [
+                {
+                  "plain_text": "比较设计约束与权衡。"
+                }
+              ]
             }
           }
         },
@@ -31,9 +50,16 @@
           "properties": {
             "名称": {
               "type": "title",
-              "title": [{ "plain_text": "产品经理" }]
+              "title": [
+                {
+                  "plain_text": "产品经理"
+                }
+              ]
             },
-            "系统提示词": { "type": "rich_text", "rich_text": [] }
+            "系统提示词": {
+              "type": "rich_text",
+              "rich_text": []
+            }
           }
         }
       ]
@@ -41,14 +67,37 @@
     "prompts": {
       "id": "fa9a5525-2b02-44df-8561-c23c89e0a24c",
       "properties": {
-        "名称": { "id": "title", "type": "title", "title": {} },
-        "正文": { "id": "Body", "type": "rich_text", "rich_text": {} },
-        "什么时候用": { "id": "When", "type": "rich_text", "rich_text": {} },
-        "本地 ID": { "id": "Old", "type": "rich_text", "rich_text": {} },
+        "名称": {
+          "id": "title",
+          "type": "title",
+          "title": {}
+        },
+        "正文": {
+          "id": "Body",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "什么时候用": {
+          "id": "When",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "本地 ID": {
+          "id": "Old",
+          "type": "rich_text",
+          "rich_text": {}
+        },
         "环节": {
           "id": "PDCA",
           "type": "select",
-          "select": { "options": [{ "id": "plan", "name": "规划" }] }
+          "select": {
+            "options": [
+              {
+                "id": "plan",
+                "name": "规划"
+              }
+            ]
+          }
         },
         "角色": {
           "id": "Role",
@@ -70,37 +119,56 @@
           "properties": {
             "名称": {
               "type": "title",
-              "title": [{ "plain_text": "交接方案" }]
+              "title": [
+                {
+                  "plain_text": "交接方案"
+                }
+              ]
             },
             "正文": {
               "type": "rich_text",
               "rich_text": [
-                { "plain_text": "  根据【需求规格】输出：\n" },
-                { "plain_text": "1. 约束\n2. 验收依据\n" }
+                {
+                  "plain_text": "  根据【需求规格】输出：\n"
+                },
+                {
+                  "plain_text": "1. 约束\n2. 验收依据\n"
+                }
               ]
             },
             "什么时候用": {
               "type": "rich_text",
               "rich_text": [
-                { "plain_text": "给需求规格，产出可执行的方案交接清单。" }
+                {
+                  "plain_text": "给需求规格，产出可执行的方案交接清单。"
+                }
               ]
             },
             "本地 ID": {
               "type": "rich_text",
               "rich_text": [
-                { "plain_text": "59f57f8b-9ec2-4c2b-8522-fe022835827f" }
+                {
+                  "plain_text": "59f57f8b-9ec2-4c2b-8522-fe022835827f"
+                }
               ]
             },
             "环节": {
               "type": "select",
-              "select": { "id": "plan", "name": "规划" }
+              "select": {
+                "id": "plan",
+                "name": "规划"
+              }
             },
             "角色": {
               "type": "relation",
               "has_more": false,
               "relation": [
-                { "id": "db3bfcd1-9a03-44c6-b1da-2651d39ad5c2" },
-                { "id": "733a421f-32ae-43a8-a34c-52a4faf9e9b2" }
+                {
+                  "id": "db3bfcd1-9a03-44c6-b1da-2651d39ad5c2"
+                },
+                {
+                  "id": "733a421f-32ae-43a8-a34c-52a4faf9e9b2"
+                }
               ]
             }
           }
@@ -114,16 +182,825 @@
           "properties": {
             "名称": {
               "type": "title",
-              "title": [{ "plain_text": "记录会议决定" }]
+              "title": [
+                {
+                  "plain_text": "记录会议决定"
+                }
+              ]
             },
             "正文": {
               "type": "rich_text",
-              "rich_text": [{ "plain_text": "逐条记录决定和责任人。" }]
+              "rich_text": [
+                {
+                  "plain_text": "逐条记录决定和责任人。"
+                }
+              ]
             },
-            "什么时候用": { "type": "rich_text", "rich_text": [] },
-            "本地 ID": { "type": "rich_text", "rich_text": [] },
-            "环节": { "type": "select", "select": null },
-            "角色": { "type": "relation", "has_more": false, "relation": [] }
+            "什么时候用": {
+              "type": "rich_text",
+              "rich_text": []
+            },
+            "本地 ID": {
+              "type": "rich_text",
+              "rich_text": []
+            },
+            "环节": {
+              "type": "select",
+              "select": null
+            },
+            "角色": {
+              "type": "relation",
+              "has_more": false,
+              "relation": []
+            }
+          }
+        }
+      ]
+    },
+    "stages": {
+      "id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a01",
+      "properties": {
+        "名称": {
+          "id": "名称",
+          "type": "title",
+          "title": {}
+        },
+        "顺序": {
+          "id": "顺序",
+          "type": "number",
+          "number": {}
+        },
+        "说明": {
+          "id": "说明",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "标准依据": {
+          "id": "标准依据",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "自主度等级": {
+          "id": "自主度等级",
+          "type": "select",
+          "select": {}
+        },
+        "放行条件": {
+          "id": "放行条件",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "必须满足": {
+          "id": "必须满足",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "应该满足": {
+          "id": "应该满足",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "把关人": {
+          "id": "把关人",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "15df7134-14fb-401a-9774-7e1be5fdb727",
+            "type": "single_property",
+            "single_property": {}
+          }
+        },
+        "需人工审批": {
+          "id": "需人工审批",
+          "type": "checkbox",
+          "checkbox": {}
+        }
+      },
+      "pages": [
+        {
+          "object": "page",
+          "id": "5b1e0c3a-1111-4a2b-8c3d-000000000002",
+          "url": "https://www.notion.so/5b1e0c3a11114a2b8c3d000000000002",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "方案设计"
+                }
+              ]
+            },
+            "顺序": {
+              "type": "number",
+              "number": 2
+            },
+            "说明": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "定方案。"
+                }
+              ]
+            },
+            "标准依据": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "ISO 12207：架构定义"
+                }
+              ]
+            },
+            "自主度等级": {
+              "type": "select",
+              "select": {
+                "name": "观察者"
+              }
+            },
+            "放行条件": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "设计说明通过验收"
+                }
+              ]
+            },
+            "必须满足": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "ADR 齐全"
+                }
+              ]
+            },
+            "应该满足": {
+              "type": "rich_text",
+              "rich_text": []
+            },
+            "把关人": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "db3bfcd1-9a03-44c6-b1da-2651d39ad5c2"
+                }
+              ]
+            },
+            "需人工审批": {
+              "type": "checkbox",
+              "checkbox": true
+            }
+          }
+        },
+        {
+          "object": "page",
+          "id": "5b1e0c3a-1111-4a2b-8c3d-000000000001",
+          "url": "https://www.notion.so/5b1e0c3a11114a2b8c3d000000000001",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "需求定义"
+                }
+              ]
+            },
+            "顺序": {
+              "type": "number",
+              "number": 1
+            },
+            "说明": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "说清要做什么。"
+                }
+              ]
+            },
+            "标准依据": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "ISO 29148"
+                }
+              ]
+            },
+            "自主度等级": {
+              "type": "select",
+              "select": {
+                "name": "批准者"
+              }
+            },
+            "放行条件": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "需求规格通过验收"
+                }
+              ]
+            },
+            "必须满足": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "九项质量特性逐条满足"
+                }
+              ]
+            },
+            "应该满足": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "有验收用例"
+                }
+              ]
+            },
+            "把关人": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "733a421f-32ae-43a8-a34c-52a4faf9e9b2"
+                }
+              ]
+            },
+            "需人工审批": {
+              "type": "checkbox",
+              "checkbox": true
+            }
+          }
+        }
+      ]
+    },
+    "deliverables": {
+      "id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a02",
+      "properties": {
+        "名称": {
+          "id": "名称",
+          "type": "title",
+          "title": {}
+        },
+        "信息项类型": {
+          "id": "信息项类型",
+          "type": "select",
+          "select": {}
+        },
+        "阶段": {
+          "id": "阶段",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a01",
+            "type": "single_property",
+            "single_property": {}
+          }
+        },
+        "产出角色": {
+          "id": "产出角色",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "15df7134-14fb-401a-9774-7e1be5fdb727",
+            "type": "single_property",
+            "single_property": {}
+          }
+        },
+        "使用角色": {
+          "id": "使用角色",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "15df7134-14fb-401a-9774-7e1be5fdb727",
+            "type": "single_property",
+            "single_property": {}
+          }
+        },
+        "验收依据": {
+          "id": "验收依据",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "验收标准": {
+          "id": "验收标准",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "模板": {
+          "id": "模板",
+          "type": "rich_text",
+          "rich_text": {}
+        }
+      },
+      "pages": [
+        {
+          "object": "page",
+          "id": "6c2f1d4b-2222-4b3c-9d4e-000000000001",
+          "url": "https://www.notion.so/6c2f1d4b22224b3c9d4e000000000001",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "需求规格（PRD）"
+                }
+              ]
+            },
+            "信息项类型": {
+              "type": "select",
+              "select": {
+                "name": "规格"
+              }
+            },
+            "阶段": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "5b1e0c3a-1111-4a2b-8c3d-000000000001"
+                }
+              ]
+            },
+            "产出角色": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "733a421f-32ae-43a8-a34c-52a4faf9e9b2"
+                }
+              ]
+            },
+            "使用角色": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "db3bfcd1-9a03-44c6-b1da-2651d39ad5c2"
+                }
+              ]
+            },
+            "验收依据": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "ISO/IEC/IEEE 29148"
+                }
+              ]
+            },
+            "验收标准": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "九项质量特性"
+                }
+              ]
+            },
+            "模板": {
+              "type": "rich_text",
+              "rich_text": []
+            }
+          }
+        }
+      ]
+    },
+    "flows": {
+      "id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a03",
+      "properties": {
+        "名称": {
+          "id": "名称",
+          "type": "title",
+          "title": {}
+        },
+        "出处": {
+          "id": "出处",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "适用任务": {
+          "id": "适用任务",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "说明": {
+          "id": "说明",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "门的自主度": {
+          "id": "门的自主度",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "入口阶段": {
+          "id": "入口阶段",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a01",
+            "type": "single_property",
+            "single_property": {}
+          }
+        },
+        "经过阶段": {
+          "id": "经过阶段",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a01",
+            "type": "single_property",
+            "single_property": {}
+          }
+        }
+      },
+      "pages": [
+        {
+          "object": "page",
+          "id": "7d3a2e5c-3333-4c4d-8e5f-000000000001",
+          "url": "https://www.notion.so/7d3a2e5c33334c4d8e5f000000000001",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "Stage-Gate 中等版"
+                }
+              ]
+            },
+            "出处": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "Stage-Gate（Cooper）"
+                }
+              ]
+            },
+            "适用任务": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "新功能"
+                }
+              ]
+            },
+            "说明": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "需求定义到方案设计。"
+                }
+              ]
+            },
+            "门的自主度": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "按阶段默认"
+                }
+              ]
+            },
+            "入口阶段": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "5b1e0c3a-1111-4a2b-8c3d-000000000001"
+                }
+              ]
+            },
+            "经过阶段": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "5b1e0c3a-1111-4a2b-8c3d-000000000002"
+                },
+                {
+                  "id": "5b1e0c3a-1111-4a2b-8c3d-000000000001"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "skills": {
+      "id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a04",
+      "properties": {
+        "名称": {
+          "id": "名称",
+          "type": "title",
+          "title": {}
+        },
+        "用途": {
+          "id": "用途",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "版本": {
+          "id": "版本",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "状态": {
+          "id": "状态",
+          "type": "select",
+          "select": {}
+        },
+        "角色": {
+          "id": "角色",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "15df7134-14fb-401a-9774-7e1be5fdb727",
+            "type": "single_property",
+            "single_property": {}
+          }
+        }
+      },
+      "pages": [
+        {
+          "object": "page",
+          "id": "8e4b3f6d-4444-4d5e-9f6a-000000000001",
+          "url": "https://www.notion.so/8e4b3f6d44444d5e9f6a000000000001",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "架构决策记录"
+                }
+              ]
+            },
+            "用途": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "给待定的技术选择，产出 ADR。"
+                }
+              ]
+            },
+            "版本": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "V0.1"
+                }
+              ]
+            },
+            "状态": {
+              "type": "select",
+              "select": {
+                "name": "可用"
+              }
+            },
+            "角色": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "db3bfcd1-9a03-44c6-b1da-2651d39ad5c2"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resources": {
+      "id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a05",
+      "properties": {
+        "名称": {
+          "id": "名称",
+          "type": "title",
+          "title": {}
+        },
+        "类型": {
+          "id": "类型",
+          "type": "select",
+          "select": {}
+        },
+        "用途": {
+          "id": "用途",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "内容与引用": {
+          "id": "内容与引用",
+          "type": "rich_text",
+          "rich_text": {}
+        },
+        "关联角色": {
+          "id": "关联角色",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "15df7134-14fb-401a-9774-7e1be5fdb727",
+            "type": "single_property",
+            "single_property": {}
+          }
+        }
+      },
+      "pages": [
+        {
+          "object": "page",
+          "id": "9f5c4a7e-5555-4e6f-8a7b-000000000001",
+          "url": "https://www.notion.so/9f5c4a7e55554e6f8a7b000000000001",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "Notion MCP"
+                }
+              ]
+            },
+            "类型": {
+              "type": "select",
+              "select": {
+                "name": "MCP"
+              }
+            },
+            "用途": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "读取组织资料"
+                }
+              ]
+            },
+            "内容与引用": {
+              "type": "rich_text",
+              "rich_text": [
+                {
+                  "plain_text": "https://mcp.notion.com/mcp"
+                }
+              ]
+            },
+            "关联角色": {
+              "type": "relation",
+              "has_more": false,
+              "relation": []
+            }
+          }
+        }
+      ]
+    },
+    "raci": {
+      "id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a06",
+      "properties": {
+        "名称": {
+          "id": "名称",
+          "type": "title",
+          "title": {}
+        },
+        "角色": {
+          "id": "角色",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "15df7134-14fb-401a-9774-7e1be5fdb727",
+            "type": "single_property",
+            "single_property": {}
+          }
+        },
+        "阶段": {
+          "id": "阶段",
+          "type": "relation",
+          "relation": {
+            "data_source_id": "2a8c1a4e-0b7d-4e55-9f1d-6d1f4b0e1a01",
+            "type": "single_property",
+            "single_property": {}
+          }
+        },
+        "关系": {
+          "id": "关系",
+          "type": "select",
+          "select": {}
+        }
+      },
+      "pages": [
+        {
+          "object": "page",
+          "id": "a06d5b8f-6666-4f7a-9b8c-000000000001",
+          "url": "https://www.notion.so/a06d5b8f66664f7a9b8c000000000001",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "产品经理 · 需求定义"
+                }
+              ]
+            },
+            "角色": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "733a421f-32ae-43a8-a34c-52a4faf9e9b2"
+                }
+              ]
+            },
+            "阶段": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "5b1e0c3a-1111-4a2b-8c3d-000000000001"
+                }
+              ]
+            },
+            "关系": {
+              "type": "select",
+              "select": {
+                "name": "主责"
+              }
+            }
+          }
+        },
+        {
+          "object": "page",
+          "id": "a06d5b8f-6666-4f7a-9b8c-000000000002",
+          "url": "https://www.notion.so/a06d5b8f66664f7a9b8c000000000002",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "架构师 · 需求定义"
+                }
+              ]
+            },
+            "角色": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "db3bfcd1-9a03-44c6-b1da-2651d39ad5c2"
+                }
+              ]
+            },
+            "阶段": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "5b1e0c3a-1111-4a2b-8c3d-000000000001"
+                }
+              ]
+            },
+            "关系": {
+              "type": "select",
+              "select": {
+                "name": "协作"
+              }
+            }
+          }
+        },
+        {
+          "object": "page",
+          "id": "a06d5b8f-6666-4f7a-9b8c-000000000003",
+          "url": "https://www.notion.so/a06d5b8f66664f7a9b8c000000000003",
+          "archived": false,
+          "in_trash": false,
+          "properties": {
+            "名称": {
+              "type": "title",
+              "title": [
+                {
+                  "plain_text": "架构师 · 方案设计"
+                }
+              ]
+            },
+            "角色": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "db3bfcd1-9a03-44c6-b1da-2651d39ad5c2"
+                }
+              ]
+            },
+            "阶段": {
+              "type": "relation",
+              "has_more": false,
+              "relation": [
+                {
+                  "id": "5b1e0c3a-1111-4a2b-8c3d-000000000002"
+                }
+              ]
+            },
+            "关系": {
+              "type": "select",
+              "select": {
+                "name": "主责"
+              }
+            }
           }
         }
       ]

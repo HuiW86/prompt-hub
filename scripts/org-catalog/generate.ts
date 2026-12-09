@@ -12,18 +12,21 @@ import {
   catalogFields,
   catalogLibraries,
   catalogRow,
-  categoryField,
-  localIdField,
+  raciMarks,
   record,
   schemaVersion,
-  validatePromptRoles,
+  sourceLibraries,
   type CatalogLibrary,
+  type FieldSpec,
+  type SourceLibrary,
 } from "../../src/org/catalog-contract.ts";
+export { phases } from "../../src/org/catalog-contract.ts";
 
 type CatalogRow = {
   id: string;
   url: string;
   properties: Record<string, unknown>;
+  raci?: Record<string, string>;
 };
 type CatalogRows = Record<CatalogLibrary, CatalogRow[]>;
 
@@ -41,6 +44,8 @@ function propertyValue(
   if (type === "select") {
     if (value === null) return null;
     if (typeof record(value)?.name === "string") return record(value)?.name;
+  } else if (type === "number") {
+    if (value === null || typeof value === "number") return value;
   } else if (Array.isArray(value)) {
     if (type === "relation") {
       if (property.has_more !== false)
@@ -59,45 +64,47 @@ function propertyValue(
   throw Error(`${context}: invalid ${type} value`);
 }
 
-export function generateCatalog(snapshot: unknown): CatalogRows {
+/** Reads every source library into rows keyed by the Notion field names. */
+function readSources(snapshot: unknown) {
   const input = record(snapshot);
   const source = record(input?.libraries);
   if (input?.schemaVersion !== schemaVersion || !source)
     throw Error("Unsupported Notion snapshot version");
-  const roleSourceId = record(source.roles)?.id;
+  const sourceIds = {} as Record<SourceLibrary, string>;
+  for (const library of sourceLibraries) {
+    const id = record(source[library])?.id;
+    if (typeof id !== "string" || !id.trim())
+      throw Error(`${library}: missing data source, schema or pages`);
+    sourceIds[library] = canonicalId(id);
+  }
   const ids = new Set<string>();
-  const rows: CatalogRows = { roles: [], prompts: [] };
-  for (const library of catalogLibraries) {
+  const rows = {} as Record<SourceLibrary, CatalogRow[]>;
+  for (const library of sourceLibraries) {
     const database = record(source[library]);
     const schema = record(database?.properties);
-    if (
-      typeof database?.id !== "string" ||
-      !database.id.trim() ||
-      !schema ||
-      !Array.isArray(database.pages)
-    )
+    if (!schema || !Array.isArray(database?.pages))
       throw Error(`${library}: missing data source, schema or pages`);
-    const fields = Object.entries(catalogFields[library]);
-    if (library === "prompts" && schema[localIdField] !== undefined)
-      fields.push([localIdField, "rich_text"]);
-    if (library === "roles" && schema[categoryField] !== undefined)
-      fields.push([categoryField, "select"]);
-    for (const [name, type] of fields) {
+    const fields: [string, FieldSpec][] = [];
+    for (const [name, spec] of Object.entries(
+      catalogFields[library] as Record<string, FieldSpec>,
+    )) {
       const field = record(schema[name]);
-      if (field?.type !== type)
-        throw Error(`${library}: expected field ${name} of type ${type}`);
-      if (type === "relation") {
+      if (field === undefined && spec.optional) continue;
+      if (field?.type !== spec.type)
+        throw Error(`${library}: expected field ${name} of type ${spec.type}`);
+      if (spec.type === "relation") {
         const target = record(field.relation)?.data_source_id;
         if (
           typeof target !== "string" ||
-          typeof roleSourceId !== "string" ||
-          canonicalId(target) !== canonicalId(roleSourceId)
+          canonicalId(target) !== sourceIds[spec.target!]
         )
           throw Error(
-            `${library}: ${name} must reference the roles data source`,
+            `${library}: ${name} must reference the ${spec.target} data source`,
           );
       }
+      fields.push([name, spec]);
     }
+    rows[library] = [];
     for (const value of database.pages) {
       const page = record(value);
       const data = record(page?.properties);
@@ -115,25 +122,132 @@ export function generateCatalog(snapshot: unknown): CatalogRows {
       if (ids.has(id)) throw Error(`${library}/${id}: duplicate page ID`);
       ids.add(id);
       const properties: CatalogRow["properties"] = {};
-      for (const [name, type] of fields) {
+      for (const [name, spec] of fields) {
         const field = record(data[name]);
         const context = `${library}/${id}/${name}`;
-        if (field?.type !== type) throw Error(`${context}: expected ${type}`);
-        properties[name] = propertyValue(field, type, context);
+        if (field?.type !== spec.type)
+          throw Error(`${context}: expected ${spec.type}`);
+        properties[name] = propertyValue(field, spec.type, context);
       }
-      const row = { id, url: page.url, properties };
-      catalogRow(library, row);
-      rows[library].push(row);
+      rows[library].push({ id, url: page.url, properties });
     }
-    rows[library].sort((left, right) => compare(left.id, right.id));
   }
-  validatePromptRoles(
-    new Set(rows.roles.map((role) => role.id)),
-    rows.prompts.map((prompt) => catalogRow("prompts", prompt)),
-  );
+  // Every relation must resolve to a page of its target library.
+  const known = Object.fromEntries(
+    sourceLibraries.map((library) => [
+      library,
+      new Set(rows[library].map((row) => row.id)),
+    ]),
+  ) as Record<SourceLibrary, Set<string>>;
+  for (const library of sourceLibraries)
+    for (const [name, spec] of Object.entries(
+      catalogFields[library] as Record<string, FieldSpec>,
+    )) {
+      if (spec.type !== "relation") continue;
+      for (const row of rows[library])
+        for (const target of (row.properties[name] as string[] | undefined) ??
+          [])
+          if (!known[spec.target!].has(target))
+            throw Error(
+              `${library}/${row.id}: unresolved ${name} relation ${target}`,
+            );
+    }
   return rows;
 }
 
+/** RACI rows become roles[].raci: stage ID → R / A / C / I. */
+function raciByRole(rows: CatalogRow[]) {
+  const byRole = new Map<string, Record<string, string>>();
+  for (const row of rows) {
+    const [role, ...extraRoles] = row.properties.角色 as string[];
+    const [stage, ...extraStages] = row.properties.阶段 as string[];
+    const mark = raciMarks[row.properties.关系 as string];
+    if (!role || !stage || !mark || extraRoles.length || extraStages.length)
+      throw Error(
+        `raci/${row.id}: needs exactly one 角色, one 阶段 and a 关系`,
+      );
+    const raci = byRole.get(role) ?? {};
+    if (raci[stage] && raci[stage] !== mark)
+      throw Error(`raci/${row.id}: conflicting 关系 for one role and stage`);
+    raci[stage] = mark;
+    byRole.set(role, raci);
+  }
+  return byRole;
+}
+
+export function generateCatalog(snapshot: unknown): CatalogRows {
+  const source = readSources(snapshot);
+  const pick = (row: CatalogRow, library: CatalogLibrary) => {
+    const names = Object.keys(
+      library === "stages"
+        ? Object.fromEntries(
+            Object.entries(catalogFields.stages).filter(
+              ([, spec]) => !(spec as FieldSpec).gate,
+            ),
+          )
+        : catalogFields[library as SourceLibrary],
+    );
+    return {
+      ...row,
+      properties: Object.fromEntries(
+        names
+          .filter((name) => name in row.properties)
+          .map((name) => [name, row.properties[name]]),
+      ),
+    };
+  };
+  const raci = raciByRole(source.raci);
+  const stageOrder = new Map(
+    source.stages.map((row) => [
+      row.id,
+      typeof row.properties.顺序 === "number"
+        ? row.properties.顺序
+        : Number.MAX_SAFE_INTEGER,
+    ]),
+  );
+  const byStageOrder = (ids: string[]) =>
+    [...ids].sort(
+      (left, right) =>
+        stageOrder.get(left)! - stageOrder.get(right)! || compare(left, right),
+    );
+  const rows = {} as CatalogRows;
+  for (const library of catalogLibraries) {
+    if (library === "gates") {
+      rows.gates = source.stages.map((stage) => {
+        const level = stage.properties.自主度等级;
+        const properties: Record<string, unknown> = {
+          名称: `${stage.properties.名称} · 出口门${level ? `（${level}）` : ""}`,
+          阶段: [stage.id],
+        };
+        for (const [name, spec] of Object.entries(catalogFields.stages))
+          if ((spec as FieldSpec).gate)
+            properties[name] = stage.properties[name];
+        return { id: `gate-${stage.id}`, url: stage.url, properties };
+      });
+    } else {
+      rows[library] = source[library].map((row) => pick(row, library));
+    }
+    if (library === "roles")
+      for (const row of rows.roles) {
+        const marks = raci.get(row.id) ?? {};
+        row.raci = Object.fromEntries(
+          byStageOrder(Object.keys(marks)).map((stage) => [
+            stage,
+            marks[stage],
+          ]),
+        );
+      }
+    if (library === "flows")
+      for (const row of rows.flows)
+        for (const name of ["入口阶段", "经过阶段"])
+          row.properties[name] = byStageOrder(row.properties[name] as string[]);
+    rows[library].sort((left, right) => compare(left.id, right.id));
+    for (const row of rows[library]) catalogRow(library, row);
+  }
+  return rows;
+}
+
+/** Previous rows by ID with a title for the change log; accepts the pre-contract arrays. */
 async function previousRows(root: string, library: CatalogLibrary) {
   let raw: string;
   try {
@@ -142,14 +256,25 @@ async function previousRows(root: string, library: CatalogLibrary) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
   }
-  const file = record(JSON.parse(raw));
+  const parsed: unknown = JSON.parse(raw);
+  if (Array.isArray(parsed))
+    return parsed.map((value) => {
+      const row = record(value);
+      if (typeof row?.id !== "string" || typeof row.title !== "string")
+        throw Error(`${library}: invalid previous catalog file`);
+      return { id: row.id, title: row.title, json: "" };
+    });
+  const file = record(parsed);
   if (
     file?.schemaVersion !== schemaVersion ||
     file.library !== library ||
     !Array.isArray(file.rows)
   )
     throw Error(`${library}: invalid previous catalog file`);
-  return file.rows as CatalogRow[];
+  return file.rows.map((row) => {
+    const fields = catalogRow(library, row);
+    return { id: fields.id, title: fields.title, json: json(row) };
+  });
 }
 
 export async function writeCatalog(
@@ -161,9 +286,7 @@ export async function writeCatalog(
   const changes: string[] = [];
   for (const library of catalogLibraries) {
     const previous = await previousRows(root, library);
-    const old = new Map(
-      previous.map((row) => [catalogRow(library, row).id, row]),
-    );
+    const old = new Map(previous.map((row) => [row.id, row]));
     const next = new Set(rows[library].map((row) => row.id));
     const removed = previous.filter((row) => !next.has(row.id));
     if (removed.length > previous.length / 5)
@@ -171,12 +294,10 @@ export async function writeCatalog(
         `${library}: deletion limit exceeded (${removed.length}/${previous.length}, max 20%)`,
       );
     for (const row of removed)
-      changes.push(
-        `- ${library}: ${catalogRow(library, row).title} (${row.id})`,
-      );
+      changes.push(`- ${library}: ${row.title} (${row.id})`);
     for (const row of rows[library]) {
       const before = old.get(row.id);
-      if (!before || json(before) !== json(row))
+      if (!before || before.json !== json(row))
         changes.push(
           `${before ? "~" : "+"} ${library}: ${catalogRow(library, row).title} (${row.id})`,
         );

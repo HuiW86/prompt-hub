@@ -8,6 +8,10 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import {
+  catalogRow,
+  type CatalogLibrary,
+} from "../../src/org/catalog-contract.ts";
 
 export type RoleItem = {
   id: string;
@@ -169,6 +173,22 @@ function parseRows(raw: unknown): unknown[] {
   return [];
 }
 
+/**
+ * Generated rows carry Notion fields under `properties`; map them to the flat
+ * shape of the pre-contract snapshot so one parser reads both.
+ */
+function flatRow(
+  library: CatalogLibrary,
+  rec: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!asRecord(rec.properties)) return rec;
+  const fields = catalogRow(library, rec);
+  return {
+    ...fields,
+    roleId: fields.roleIds[0] ?? "",
+  };
+}
+
 async function readJsonOptional(filePath: string): Promise<unknown> {
   try {
     return JSON.parse(await readFile(filePath, "utf8"));
@@ -248,8 +268,9 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
 
   const skills: SkillItem[] = [];
   for (const item of parseRows(skillsRaw)) {
-    const rec = asRecord(item);
-    if (!rec) continue;
+    const raw = asRecord(item);
+    if (!raw) continue;
+    const rec = flatRow("skills", raw);
     const id = canonicalId(asString(rec.id));
     const title = asString(rec.title);
     if (!id || !title) continue;
@@ -265,8 +286,9 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
 
   const deliverables: DeliverableItem[] = [];
   for (const item of parseRows(deliverablesRaw)) {
-    const rec = asRecord(item);
-    if (!rec) continue;
+    const raw = asRecord(item);
+    if (!raw) continue;
+    const rec = flatRow("deliverables", raw);
     const id = canonicalId(asString(rec.id));
     const title = asString(rec.title);
     if (!id || !title) continue;
@@ -283,8 +305,9 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
 
   const stages: StageItem[] = [];
   for (const item of parseRows(stagesRaw)) {
-    const rec = asRecord(item);
-    if (!rec) continue;
+    const raw = asRecord(item);
+    if (!raw) continue;
+    const rec = flatRow("stages", raw);
     const id = canonicalId(asString(rec.id));
     const title = asString(rec.title);
     if (!id || !title) continue;
@@ -299,8 +322,9 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
 
   const gates: GateItem[] = [];
   for (const item of parseRows(gatesRaw)) {
-    const rec = asRecord(item);
-    if (!rec) continue;
+    const raw = asRecord(item);
+    if (!raw) continue;
+    const rec = flatRow("gates", raw);
     const id = canonicalId(asString(rec.id));
     const title = asString(rec.title);
     if (!id || !title) continue;

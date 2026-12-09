@@ -51,7 +51,7 @@ pub fn read_catalog(root: &Path, known_revision: Option<&str>) -> Result<Option<
         return Ok(None);
     }
     let mut rows = Vec::new();
-    let mut generations = Vec::new();
+    let mut generations: Vec<(&str, String)> = Vec::new();
     for name in [
         "prompts",
         "roles",
@@ -74,7 +74,7 @@ pub fn read_catalog(root: &Path, known_revision: Option<&str>) -> Result<Option<
             CatalogFile::Versioned(catalog) => {
                 if catalog.schema_version != 1
                     || catalog.library != name
-                    || !matches!(name, "roles" | "prompts")
+                    || name == "standards"
                     || catalog.generation.len() != 64
                     || !catalog
                         .generation
@@ -90,7 +90,7 @@ pub fn read_catalog(root: &Path, known_revision: Option<&str>) -> Result<Option<
                 {
                     return Err(format!("{name}: missing catalog properties"));
                 }
-                generations.push(catalog.generation);
+                generations.push((name, catalog.generation));
                 catalog.rows
             }
         };
@@ -101,8 +101,13 @@ pub fn read_catalog(root: &Path, known_revision: Option<&str>) -> Result<Option<
             rows.push(item);
         }
     }
-    if !generations.is_empty() && (generations.len() != 2 || generations[0] != generations[1]) {
-        return Err("Catalog requires roles and prompts from the same generation".into());
+    // Generated libraries must all come from one generation, and a generated
+    // catalog always includes roles and prompts.
+    if let Some((_, first)) = generations.first() {
+        let has = |library: &str| generations.iter().any(|(name, _)| *name == library);
+        if !has("roles") || !has("prompts") || generations.iter().any(|(_, g)| g != first) {
+            return Err("Catalog requires every generated library from the same generation".into());
+        }
     }
     if revision.is_some() && checkout_revision(root)? != revision {
         return Err("Catalog changed while loading; retry".into());
@@ -146,5 +151,23 @@ mod tests {
         assert_eq!(result.rows[0]["kind"], "prompts");
         assert_eq!(result.rows[1]["kind"], "roles");
         assert_eq!(result.rows[0]["properties"]["名称"], "测试");
+    }
+
+    #[test]
+    fn reads_every_generated_library_and_rejects_mixed_generations() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("catalog")).unwrap();
+        for library in ["prompts", "roles", "stages", "gates"] {
+            write_versioned(root.path(), library, "a", 1);
+        }
+        let result = read_catalog(root.path(), None).unwrap().unwrap();
+        assert_eq!(result.rows.len(), 4);
+        assert_eq!(result.rows[3]["kind"], "gates");
+        write_versioned(root.path(), "gates", "b", 1);
+        assert!(read_catalog(root.path(), None).is_err());
+        // A generated library without roles and prompts is incomplete.
+        fs::remove_file(root.path().join("catalog/roles.json")).unwrap();
+        write_versioned(root.path(), "gates", "a", 1);
+        assert!(read_catalog(root.path(), None).is_err());
     }
 }
