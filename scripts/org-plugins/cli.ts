@@ -58,3 +58,11 @@ if (result.skipped.length > 0) {
     console.log(`  - ${s.roleName} [${s.reason}]`);
   }
 }
+if (result.fallbackNames.length > 0) {
+  console.log(
+    `${result.fallbackNames.length} prompt(s)/skill(s) have no 英文名 and use a fallback name; fill 英文名 in Notion:`,
+  );
+  for (const f of result.fallbackNames) {
+    console.log(`  - [${f.kind}] ${f.title} → ${f.slug}`);
+  }
+}

@@ -78,7 +78,7 @@ function makeFixtureCatalog(): OrgCatalog {
       {
         id: "skill0001",
         title: "PRD Eight Dimensions",
-        roleId: "rolepm001",
+        roleIds: ["rolepm001"],
         summary: "八维产品化评估",
         body: "逐维检查用户、场景、边界与验收。",
         url: "https://app.notion.com/p/skill1",
@@ -160,6 +160,85 @@ describe("org role plugin generator", () => {
     expect(promptSkill?.content).toContain("环节：规划");
     expect(promptSkill?.content).toContain(
       "请列出本需求的 5 个关键待确认问题。",
+    );
+  });
+
+  it("describes skills by 用途, bundles their source prompts and prefers 英文名", () => {
+    const catalog = makeFixtureCatalog();
+    catalog.roles.push({
+      id: "rolese001",
+      name: "工程师",
+      systemPrompt: "工程实现主责角色",
+      category: "研发与质量",
+      url: "https://app.notion.com/p/rolese001",
+      raci: {},
+    });
+    catalog.prompts.push({
+      id: "prompt003",
+      title: "AI 产品走查验收",
+      body: "按六个维度走查并输出问题清单。",
+      whenToUse: "产品已能运行时",
+      phase: "检查",
+      roleIds: ["rolepm001", "rolese001"],
+      url: "https://app.notion.com/p/prompt3",
+      englishName: "walkthrough-command",
+    });
+    catalog.skills = [
+      {
+        id: "skill0002",
+        title: "AI 产品走查验收",
+        roleIds: ["rolepm001", "rolese001"],
+        summary: "V0.1 · 待验证",
+        body: "产品开发完成后，从六个体验维度走查并按严重度分级。",
+        url: "https://app.notion.com/p/skill2",
+        englishName: "ai-product-walkthrough",
+        sourcePromptIds: ["prompt003"],
+      },
+    ];
+    const res = buildOrgPlugins(catalog);
+
+    for (const role of ["product-manager", "software-engineer"]) {
+      const skill = res.files.find(
+        (f) =>
+          f.path === `plugins/${role}/skills/ai-product-walkthrough/SKILL.md`,
+      );
+      expect(skill?.content).toContain("name: ai-product-walkthrough");
+      expect(skill?.content).toContain(
+        'description: "产品开发完成后，从六个体验维度走查并按严重度分级。"',
+      );
+      expect(skill?.content).not.toContain("V0.1");
+      expect(skill?.content).toContain("按六个维度走查并输出问题清单。");
+      // The source prompt ships inside the skill, not again as a command.
+      expect(
+        res.files.some((f) =>
+          f.path.startsWith(`plugins/${role}/skills/walkthrough-command/`),
+        ),
+      ).toBe(false);
+    }
+
+    expect(res.fallbackNames).toEqual([
+      {
+        kind: "prompt",
+        id: "prompt001",
+        title: "需求澄清清单",
+        slug: "prompt-rompt001",
+      },
+    ]);
+  });
+
+  it("rejects an 英文名 that is not a valid Agent Skills name", () => {
+    const catalog = makeFixtureCatalog();
+    catalog.skills[0].englishName = "Not Valid!";
+    const res = buildOrgPlugins(catalog);
+    expect(
+      res.files.some(
+        (f) =>
+          f.path ===
+          "plugins/product-manager/skills/prd-eight-dimensions/SKILL.md",
+      ),
+    ).toBe(true);
+    expect(res.fallbackNames.map((f) => f.slug)).toContain(
+      "prd-eight-dimensions",
     );
   });
 

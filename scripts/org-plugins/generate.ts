@@ -10,6 +10,7 @@ import {
 import { dirname, join } from "node:path";
 import {
   catalogRow,
+  englishNameField,
   type CatalogLibrary,
 } from "../../src/org/catalog-contract.ts";
 
@@ -30,15 +31,23 @@ export type PromptItem = {
   phase: string | null;
   roleIds: string[];
   url: string;
+  /** Optional ASCII name (英文名); the slash command name when set. */
+  englishName?: string;
 };
 
 export type SkillItem = {
   id: string;
   title: string;
-  roleId: string;
+  roleIds: string[];
+  /** 版本 · 状态; shown to people, never used as the skill description. */
   summary: string;
+  /** 用途: what the skill does and when to use it; the skill description. */
   body: string;
   url: string;
+  /** Optional ASCII name (英文名); the Agent Skills `name` when set. */
+  englishName?: string;
+  /** 来源提示词: prompts whose 正文 is the skill's procedure. */
+  sourcePromptIds?: string[];
 };
 
 export type DeliverableItem = {
@@ -106,11 +115,20 @@ export type SkippedRole = {
   reason: "human" | "placeholder" | "filtered";
 };
 
+/** A prompt or skill without 英文名, published under a fallback name. */
+export type FallbackName = {
+  kind: "skill" | "prompt";
+  id: string;
+  title: string;
+  slug: string;
+};
+
 export type BuildResult = {
   generation: string;
   files: GeneratedFile[];
   plugins: PluginSummary[];
   skipped: SkippedRole[];
+  fallbackNames: FallbackName[];
 };
 
 const KNOWN_ROLE_SLUGS: Record<string, string> = {
@@ -263,6 +281,9 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
         ? asStringArray(props["角色"])
         : asStringArray(rec.roleIds),
       url: asString(rec.url),
+      englishName: props
+        ? asString(props[englishNameField])
+        : asString(rec.englishName),
     });
   }
 
@@ -274,13 +295,17 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
     const id = canonicalId(asString(rec.id));
     const title = asString(rec.title);
     if (!id || !title) continue;
+    const roleIds = asStringArray(rec.roleIds);
+    const legacyRoleId = canonicalId(asString(rec.roleId));
     skills.push({
       id,
       title,
-      roleId: canonicalId(asString(rec.roleId)),
+      roleIds: roleIds.length ? roleIds : legacyRoleId ? [legacyRoleId] : [],
       summary: asString(rec.summary),
       body: asRawString(rec.body).trim(),
       url: asString(rec.url),
+      englishName: asString(rec.englishName),
+      sourcePromptIds: asStringArray(rec.sourcePromptIds),
     });
   }
 
@@ -370,6 +395,12 @@ function uniqueSlug(
   }
   used.add(candidate);
   return candidate;
+}
+
+/** Agent Skills `name`: lowercase letters, digits and single hyphens. */
+function validEnglishName(value: string | undefined): string {
+  const name = (value ?? "").trim().toLowerCase();
+  return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && name.length <= 48 ? name : "";
 }
 
 function isHumanRole(role: RoleItem): boolean {
@@ -486,11 +517,14 @@ function renderAgentMarkdown(
   return `${parts.join("\n")}\n`;
 }
 
-function renderSkillMarkdown(skillSlug: string, skill: SkillItem): string {
-  const description = oneLineDescription(
-    skill.summary || skill.body,
-    skill.title,
-  );
+function renderSkillMarkdown(
+  skillSlug: string,
+  skill: SkillItem,
+  sourcePrompts: PromptItem[],
+): string {
+  // 用途 says what the skill does and when to use it, which is what the agent
+  // matches on; 版本 · 状态 (summary) is for people and never the description.
+  const description = oneLineDescription(skill.body, skill.title);
   const parts = [
     "---",
     `name: ${skillSlug}`,
@@ -498,9 +532,14 @@ function renderSkillMarkdown(skillSlug: string, skill: SkillItem): string {
     "---",
     "",
     `# ${skill.title}`,
-    "",
-    skill.body || skill.summary || "技能正文待补充。",
   ];
+  if (skill.body) parts.push("", skill.body);
+  for (const prompt of sourcePrompts) {
+    if (sourcePrompts.length > 1) parts.push("", `## ${prompt.title}`);
+    parts.push("", prompt.body.trimEnd());
+  }
+  if (!skill.body && sourcePrompts.length === 0)
+    parts.push("", "技能正文待补充。");
   if (skill.url) {
     parts.push("", `> Notion 源页面：${skill.url}`);
   }
@@ -548,6 +587,8 @@ export function buildOrgPlugins(
     : null;
 
   const stagesById = new Map(catalog.stages.map((s) => [s.id, s]));
+  const promptsById = new Map(catalog.prompts.map((p) => [p.id, p]));
+  const fallbackNames = new Map<string, FallbackName>();
   const gatesByStageId = new Map(catalog.gates.map((g) => [g.stageId, g]));
 
   const sortedRoles = [...catalog.roles].sort((a, b) => compare(a.id, b.id));
@@ -597,10 +638,15 @@ export function buildOrgPlugins(
     }
 
     const roleSkills = catalog.skills
-      .filter((s) => s.roleId === role.id)
+      .filter((s) => s.roleIds.includes(role.id))
       .sort((a, b) => compare(a.id, b.id));
+    // A prompt that is the procedure of one of this role's skills ships inside
+    // that skill, not again as a separate command.
+    const promptsInSkills = new Set(
+      roleSkills.flatMap((s) => s.sourcePromptIds ?? []),
+    );
     const rolePrompts = catalog.prompts
-      .filter((p) => p.roleIds.includes(role.id))
+      .filter((p) => p.roleIds.includes(role.id) && !promptsInSkills.has(p.id))
       .sort((a, b) => compare(a.id, b.id));
     const roleDeliverables = catalog.deliverables
       .filter((d) => d.roleId === role.id)
@@ -635,25 +681,45 @@ export function buildOrgPlugins(
 
     const usedSkillSlugs = new Set<string>();
     for (const skill of roleSkills) {
+      const englishName = validEnglishName(skill.englishName);
       const skillSlug = uniqueSlug(
-        skill.title,
+        englishName || skill.title,
         "skill",
         skill.id,
         usedSkillSlugs,
       );
+      if (!englishName)
+        fallbackNames.set(`skill:${skill.id}`, {
+          kind: "skill",
+          id: skill.id,
+          title: skill.title,
+          slug: skillSlug,
+        });
+      const sourcePrompts = (skill.sourcePromptIds ?? [])
+        .map((id) => promptsById.get(id))
+        .filter((p): p is PromptItem => Boolean(p))
+        .sort((a, b) => compare(a.id, b.id));
       files.push({
         path: `${pluginRoot}/skills/${skillSlug}/SKILL.md`,
-        content: renderSkillMarkdown(skillSlug, skill),
+        content: renderSkillMarkdown(skillSlug, skill, sourcePrompts),
       });
     }
 
     for (const prompt of rolePrompts) {
+      const englishName = validEnglishName(prompt.englishName);
       const promptSlug = uniqueSlug(
-        prompt.title,
+        englishName || prompt.title,
         "prompt",
         prompt.id,
         usedSkillSlugs,
       );
+      if (!englishName)
+        fallbackNames.set(`prompt:${prompt.id}`, {
+          kind: "prompt",
+          id: prompt.id,
+          title: prompt.title,
+          slug: promptSlug,
+        });
       files.push({
         path: `${pluginRoot}/skills/${promptSlug}/SKILL.md`,
         content: renderPromptSkillMarkdown(promptSlug, prompt),
@@ -735,7 +801,15 @@ export function buildOrgPlugins(
 
   files.sort((a, b) => compare(a.path, b.path));
 
-  return { generation, files, plugins, skipped };
+  return {
+    generation,
+    files,
+    plugins,
+    skipped,
+    fallbackNames: [...fallbackNames.values()].sort(
+      (a, b) => compare(a.kind, b.kind) || compare(a.id, b.id),
+    ),
+  };
 }
 
 export async function writeOrgPlugins(

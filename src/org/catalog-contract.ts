@@ -2,6 +2,8 @@ export const schemaVersion = 1;
 export const phases = ["规划", "执行", "检查", "改进"];
 export const promptPhases = [...phases, "标准"];
 export const localIdField = "本地 ID";
+/** Optional ASCII name for a prompt or skill; becomes the Agent Skills `name` and the slash command. */
+export const englishNameField = "英文名";
 /** Optional single-select on the roles data source; groups the role list. */
 export const categoryField = "分类";
 /** ADR-037 §5.3: levels of autonomy, one per gate. */
@@ -74,6 +76,7 @@ export const catalogFields = {
     环节: { type: "select", options: promptPhases },
     角色: { type: "relation", target: "roles" },
     [localIdField]: optionalText,
+    [englishNameField]: optionalText,
     启用状态: enabled,
   },
   stages: {
@@ -114,6 +117,8 @@ export const catalogFields = {
     版本: text,
     状态: { type: "select" },
     角色: { type: "relation", target: "roles" },
+    来源提示词: { type: "relation", target: "prompts", optional: true },
+    [englishNameField]: optionalText,
     启用状态: enabled,
   },
   resources: {
@@ -186,6 +191,10 @@ export type CatalogFields = {
   stageIds: string[];
   category: string;
   localId: string;
+  /** Optional ASCII name (英文名) for prompts and skills. */
+  englishName: string;
+  /** Skills: prompts the skill was distilled from (来源提示词). */
+  sourcePromptIds: string[];
 };
 
 const joinLines = (pairs: [string, string][], separator = "\n") =>
@@ -254,6 +263,8 @@ export function catalogRow(
     stageIds: [],
     category: "",
     localId: "",
+    englishName: "",
+    sourcePromptIds: [],
   };
   switch (library) {
     case "roles":
@@ -271,6 +282,7 @@ export function catalogRow(
         phase: str("环节"),
         roleIds: ids("角色"),
         localId: str(localIdField).trim(),
+        englishName: str(englishNameField).trim(),
       };
     case "stages": {
       const order = values["顺序"];
@@ -334,6 +346,8 @@ export function catalogRow(
         roleIds: ids("角色"),
         summary: dot(str("版本"), str("状态")),
         body: str("用途"),
+        englishName: str(englishNameField).trim(),
+        sourcePromptIds: ids("来源提示词"),
       };
     case "resources":
       return {

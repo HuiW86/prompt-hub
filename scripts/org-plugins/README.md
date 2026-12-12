@@ -5,8 +5,10 @@
 - `.claude-plugin/marketplace.json`：组织自建插件市场索引
 - `plugins/<role-slug>/.claude-plugin/plugin.json`：角色插件清单
 - `plugins/<role-slug>/agents/<role-slug>.md`：子 agent（系统提示词 + 自动拼接的「我在流程中的位置」：RACI 阶段分工、负责交付物、需通过的出口门必须满足清单）
-- `plugins/<role-slug>/skills/<skill-slug>/SKILL.md`：关联技能（Agent Skills 开放标准）
-- `plugins/<role-slug>/skills/<prompt-slug>/SKILL.md`：关联提示词（带 `disable-model-invocation: true`，作为只能由人触发的 `/命令`）
+- `plugins/<role-slug>/skills/<skill-slug>/SKILL.md`：关联技能（Agent Skills 开放标准）。`description` 取「用途」；正文为用途加「来源提示词」的正文；技能出现在「角色」关系里每个角色的插件中
+- `plugins/<role-slug>/skills/<prompt-slug>/SKILL.md`：关联提示词（带 `disable-model-invocation: true`，作为只能由人触发的 `/命令`）；已作为某技能来源提示词的，不再重复输出
+
+技能与命令名取 Notion 的「英文名」（小写字母、数字、单个连字符）；缺失或不合规时用兜底名，并在输出末尾列出，便于回 Notion 补填（ADR-042）。
 
 ## 用法
 

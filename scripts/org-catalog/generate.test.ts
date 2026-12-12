@@ -209,7 +209,7 @@ describe("Notion catalog generator", () => {
       [S2]: "R",
     });
     expect(catalog.skills[0]).toMatchObject({
-      roleId: ARCH,
+      roleIds: [ARCH],
       summary: "V0.1 · 可用",
     });
     expect(catalog.gates).toHaveLength(2);
