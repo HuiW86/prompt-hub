@@ -1,7 +1,7 @@
 ---
 type: adr
 project: prompt-hub
-status: Proposed
+status: Accepted
 author: ai
 created: 2026-12-12
 description: 从使用者自己发给 AI 的内容里找出反复在用的提示词，流程放在应用之外，原始对话只留本机，确认过的才写进 Notion。
@@ -22,7 +22,7 @@ related:
 
 ## 2. Status
 
-`Proposed`，等待 HuiW86 签字。
+`Accepted`，2026-12-12 HuiW86 在项目会话中签字。
 
 ## 3. Context
 
