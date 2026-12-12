@@ -16,7 +16,8 @@
     "bench:cold-start": "node bench/cold-start.bench.mjs",
     "bench:hotkey-wake": "node bench/hotkey-wake.bench.mjs",
     "org:catalog": "node scripts/org-catalog/cli.ts",
-    "org:plugins": "node scripts/org-plugins/cli.ts"
+    "org:plugins": "node scripts/org-plugins/cli.ts",
+    "org:harvest": "node scripts/prompt-harvest/cli.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

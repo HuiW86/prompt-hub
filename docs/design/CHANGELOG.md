@@ -14,6 +14,11 @@ description: prompt-hub 设计文档体系变更日志——记录文档结构�
 
 ---
 
+## 2026-12-12（六）— 从对话记录沉淀提示词（第一版）
+
+- `新增` ADR-043（Proposed）：原始对话只在本机处理，使用者逐条确认后才以「待过滤」写进 Notion 提示词库
+- `新增` `scripts/prompt-harvest/` 与 `pnpm org:harvest`：读 Claude Code `history.jsonl` 与 claude.ai 导出，过滤、脱敏、按字符三元组分组，输出跨 ≥2 天的候选；附技能「从对话记录找重复提示词」
+
 ## 2026-12-08（二）— v0.4.1 发版准备
 
 - `新增` `docs/release-notes/v0.4.1.md`，版本三处与 `Cargo.lock` 同步至 `0.4.1`（内容为 PR #79 体验修复）
