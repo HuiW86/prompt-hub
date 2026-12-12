@@ -11,6 +11,7 @@
   "include": [
     "vite.config.ts",
     "scripts/org-catalog/*.ts",
-    "scripts/org-plugins/*.ts"
+    "scripts/org-plugins/*.ts",
+    "scripts/prompt-harvest/*.ts"
   ]
 }
