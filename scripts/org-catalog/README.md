@@ -53,6 +53,51 @@ GitHub Actions 使用同名变量存放 8 个 data source ID，用 Secrets 存�
 默认分支手动触发。校验通过且生成内容有变动时，工作流提交目录并在提交中
 列出增删改。可在私有仓库用 `git revert` 回滚。
 
+## 同步前提检查
+
+`scripts/org-catalog/preflight.ts` 在工作流里分四步把关，任一项不过即退出码 1，
+后续步骤不会运行，私有仓库不会写入：
+
+| 参数 | 检查 | 位置 |
+| --- | --- | --- |
+| `--env` | `ORG_REPO_TOKEN`、`NOTION_TOKEN` 和 8 个 `NOTION_<库>_DATA_SOURCE_ID` 都已设置且非空 | 安装依赖前，不联网 |
+| `--visibility <值>` | 目标仓库可见性为 `private` | 目标校验步骤，原 `select(.visibility == "private")` 保留 |
+| `--org-repo <路径>` | 现有 `catalog/` 的 8 个文件缺失、为建仓时的扁平数组或为当前契约格式（逐行校验）；其他格式中止 | 检出组织仓库后、生成前 |
+| `--output <路径>` | 生成结果 8 个文件齐全、全为当前契约格式、逐行合规、`generation` 为相同的 64 位十六进制；缺档、旧数组、混代都中止 | 生成后、发布前 |
+
+输出只含缺项名，不输出任何值。GitHub 对未设置的 secret 和变量传空串，空串按缺项算。
+生成前遇到旧扁平数组和混代目录只提示，允许生成器修复；生成后仍有则不发布。本地可用假值
+模拟：`pnpm test scripts/org-catalog/preflight.test.ts`。
+
+## 管理员启用、暂停与回退
+
+生产同步需仓库管理员按以下步骤人工启用，不使用任何个人账号凭据。工作流在
+第 4 步之前一直保持停用：
+
+1. **暂停定时写入**：在 Actions 页面停用「Sync organization catalog」，或运行
+   `gh workflow disable org-catalog.yml`。停用后不再有新的定时或手动运行，但不会
+   取消已开始的运行：用
+   `gh run list --all --workflow org-catalog.yml --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId'`
+   列出未结束的运行，逐个 `gh run cancel <运行 ID>`，再查一次确认列表为空。
+   配置未就绪时前提检查失败的运行也不写入，但每半小时会留下一次失败记录，
+   因此未就绪期间同样保持停用。
+2. **最小授权**：`ORG_REPO_TOKEN` 用专用机器账号签发的 fine-grained token，
+   只授予 `HuiW86/prompt-hub-org` 一个仓库的 Contents 读写和 Metadata 只读，
+   设置到期日。不使用日常个人账号的令牌。
+   `NOTION_TOKEN` 用只读内部集成（仅「读取内容」能力），只分享给 8 个库。
+   8 个 data source ID 存为仓库 Variables，令牌存为 Secrets。
+3. **客户端与校对**：按 [ADR-041](../../docs/adr/041-catalog-contract-all-libraries.md)
+   §5.4 确认读取该目录的每台机器已升级到读取八库契约的应用版本（0.4.0 及更早
+   版本读到新格式会拒绝整份目录）。再在临时目录用真实快照或本地 Notion 读取
+   运行一次并校对。
+4. **启用**：以上全部完成后 `gh workflow enable org-catalog.yml`，从默认分支
+   手动触发一次，确认前提检查通过、私有仓库只出现一条目录提交且 8 个文件
+   `generation` 相同。
+5. **回退**：先按第 1 步停用并取消、确认所有未结束的运行。然后拉取私有仓库
+   默认分支的最新提交，对目录提交执行 `git revert <提交>` 并推送；本机
+   LaunchAgent 会在五分钟内拉到回退后的目录。需要撤销授权时，删除对应 Secret
+   或吊销令牌，下一次运行会在前提检查处失败。
+
 ## macOS 本地副本
 
 使用 HTTPS 和 GitHub CLI 凭据时，先运行 `gh auth login` 和 `gh auth setup-git`。

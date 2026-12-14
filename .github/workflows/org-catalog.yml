@@ -25,12 +25,28 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # Fails before any network call or write and prints only missing names.
+      - name: Check sync prerequisites
+        env:
+          ORG_REPO_TOKEN: ${{ secrets.ORG_REPO_TOKEN }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_ROLES_DATA_SOURCE_ID: ${{ vars.NOTION_ROLES_DATA_SOURCE_ID }}
+          NOTION_PROMPTS_DATA_SOURCE_ID: ${{ vars.NOTION_PROMPTS_DATA_SOURCE_ID }}
+          NOTION_STAGES_DATA_SOURCE_ID: ${{ vars.NOTION_STAGES_DATA_SOURCE_ID }}
+          NOTION_DELIVERABLES_DATA_SOURCE_ID: ${{ vars.NOTION_DELIVERABLES_DATA_SOURCE_ID }}
+          NOTION_FLOWS_DATA_SOURCE_ID: ${{ vars.NOTION_FLOWS_DATA_SOURCE_ID }}
+          NOTION_SKILLS_DATA_SOURCE_ID: ${{ vars.NOTION_SKILLS_DATA_SOURCE_ID }}
+          NOTION_RESOURCES_DATA_SOURCE_ID: ${{ vars.NOTION_RESOURCES_DATA_SOURCE_ID }}
+          NOTION_RACI_DATA_SOURCE_ID: ${{ vars.NOTION_RACI_DATA_SOURCE_ID }}
+        run: node scripts/org-catalog/preflight.ts --env
       - run: pnpm install --frozen-lockfile
       - name: Verify the destination repository is private
         id: destination
         env:
           GH_TOKEN: ${{ secrets.ORG_REPO_TOKEN }}
         run: |
+          visibility=$(gh api repos/HuiW86/prompt-hub-org --jq '.visibility')
+          node scripts/org-catalog/preflight.ts --visibility "$visibility"
           branch=$(gh api repos/HuiW86/prompt-hub-org --jq 'select(.visibility == "private") | .default_branch')
           test -n "$branch"
           printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
@@ -40,6 +56,8 @@ jobs:
           ref: ${{ steps.destination.outputs.branch }}
           token: ${{ secrets.ORG_REPO_TOKEN }}
           path: org-output
+      - name: Check the existing catalog
+        run: node scripts/org-catalog/preflight.ts --org-repo org-output
       - name: Generate the catalog
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
@@ -52,6 +70,8 @@ jobs:
           NOTION_RESOURCES_DATA_SOURCE_ID: ${{ vars.NOTION_RESOURCES_DATA_SOURCE_ID }}
           NOTION_RACI_DATA_SOURCE_ID: ${{ vars.NOTION_RACI_DATA_SOURCE_ID }}
         run: pnpm org:catalog --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message"
+      - name: Verify the generated catalog
+        run: node scripts/org-catalog/preflight.ts --output org-output
       - name: Publish changes
         working-directory: org-output
         run: |
