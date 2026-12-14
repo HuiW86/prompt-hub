@@ -14,6 +14,7 @@ creates:
 modifies:
   - src/org/catalog-contract.ts
   - src/org/catalog.ts
+  - src/org/role-workbench.test.tsx
   - scripts/org-catalog/generate.ts
   - scripts/org-catalog/notion.ts
   - scripts/org-catalog/generate.test.ts
@@ -48,6 +49,7 @@ HuiW86/prompt-hub @ c53908c，遵循 AGENTS.md、docs/design/02-constitution.md 
 - [ ] 旧数组、缺字段可读，未知不放行。待过滤只保留允许展示的摘要，已撤回不输出，旧 ID 不覆盖历史。
 - [ ] 插件只分发获批且验证与版本一致的内容，引用链含撤回提示词时禁止输出，MCP 同规则。正例不误删，执行正本不得派生成第二份可编辑源。
 - [ ] 覆盖混代拒绝、版本变化失效、重复生成幂等、缺角色及来源提示词反例。
+- [ ] 角色工作台回归覆盖旧技能标题和摘要可见、未审核正文隐藏、已获准技能可见，保留现有键盘与悬停行为。
 - [ ] 在原单附提交、变更说明、验证日志及未覆盖项。通过 lint、类型检查、相关回归与审查。附 CI、回退演练和人审结论。
 
 ## 验证方式

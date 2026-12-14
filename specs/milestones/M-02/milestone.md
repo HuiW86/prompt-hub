@@ -4,7 +4,7 @@
 milestone_id: M-02
 title: 找到核心技能并判断当前能否调用
 goal_id: G-SKILLS
-plan_version: 1
+plan_version: 2
 baseline_commit: c53908c4a467b6167e2bc03e427ee3409baeed29
 status: confirmed
 confirmed_by: 项目负责人（本会话确认）
@@ -81,5 +81,7 @@ confirmed_at: 2026-12-13
 | --- | --- | --- | --- | --- |
 | 2026-12-13 | 架构核查 | 旧 Tab 已退出主线 | 上下文漂移 | 采用 #63 组织目录与 HUD |
 | 2026-12-13 | 首轮门禁 | 六单缺少显式非目标段 | 模板 | 逐单列明不做项并复测 |
+
+I-03 范围更正（2026-12-13）：旧工作台测试要求无审核数据的技能显示正文。补纳 role-workbench.test.tsx 并增加正常与受限两类断言，S1–S3 验收契约不变。
 
 [产品技术审查与基线](review.md) · [门禁输出](gate.txt)
