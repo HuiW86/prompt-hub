@@ -188,5 +188,6 @@ AI 不得擅自起草人主笔文档（spec / constitution），可起草共创 
 
 - **重构**：总方案 [[2026-12-02-refactor-master-plan]] v1.1 active（2026-12-03 HuiW86 签字，先做工具再填内容）；ADR-036、037、038、039、040 Accepted；宪法 v2.0 ratified、01-spec v1.0 active（2026-12-02 HuiW86 签字）。当前里程碑见 issue #63。
 - **Notion**：组织结构骨架已建（业务域、生命周期阶段与门、交付物、角色分工 RACI、流程模板），M1 按 ADR-037 调整。
-- **本机安装版**：重构前的旧版（最近一次核实为 0.2.3，之后是否经自动更新升级未核），旧产品结构；M3 切换前保持可用，只修阻断级。重构前的版本与安装记录见 CHANGELOG 与 `docs/website-tab/evidence/local-install-2026-09-24.md`。
+- **发版与本机安装版**：M3 已切换，最新发布为 `v0.4.1`（2026-12-09）；本机安装版 2026-12-14 核实为 0.4.1（`Info.plist`），M-02 能力尚未合并、未启用。重构前的版本与安装记录见 CHANGELOG 与 `docs/website-tab/evidence/local-install-2026-09-24.md`。
+- **M-02 技能取用**：工作单 #86–#91，验收契约在 PR #92（未合并）；ADR-044 契约已获批（#86 回执），所在 PR #93 未合并，生产 Notion 写入与启用技能未获批。
 - **下一动作**：见 [[HANDOFF#Next-Actions]]
