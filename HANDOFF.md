@@ -42,7 +42,7 @@
 1. 本机安装版已是 `0.4.1`（2026-12-14 协调端读 `/Applications/prompt-hub.app` 的 `Info.plist`，`CFBundleShortVersionString` = `0.4.1`）；是经自动更新还是手动安装未核，也不代表 M-02 的新能力已启用
 2. **`Sync organization catalog` 工作流凭据与变量**（人工操作，执行方不补密钥、不触发同步）：2026-12-14 协调端复核最近 5 次定时运行都失败，run `49220902467` 的 `GH_TOKEN` 为空（对应 `secrets.ORG_REPO_TOKEN` 取值为空）。配置分两份，不要混用：
    - **当前 `main`**：Secrets `ORG_REPO_TOKEN`、`NOTION_TOKEN`；Variables 为八库数据源 `NOTION_{ROLES,PROMPTS,STAGES,DELIVERABLES,FLOWS,SKILLS,RESOURCES,RACI}_DATA_SOURCE_ID`（见 `.github/workflows/org-catalog.yml`、`scripts/org-catalog/README.md`）
-   - **M-02 目标**（#99 未合并，#109 尚无 PR）：Secrets 增加签发用的 `ORG_CATALOG_SIGNING_KEY`，共 3 个；同样 8 个数据源变量；另加 #109 的仓库变量开关（名称以 #109 合并版为准），默认关闭、保持原路径
+   - **M-02 目标**（#99 未合并，#109 对应草稿 #111，未启用）：Secrets 增加签发用的 `ORG_CATALOG_SIGNING_KEY`，共 3 个；同样 8 个数据源变量；另加 #109 的仓库变量开关 `ORG_CATALOG_WITHDRAWAL_PLAN`（草稿 #111 中的名称，以合并版为准），默认关闭、保持原路径
    - 配置完成后是否手动 `workflow_dispatch`，由人决定
 3. 审核/处理 open PR #68（M2 信息架构交付包）并补齐 issue #63 上已达成的 M3 进度勾选
 
