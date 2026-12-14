@@ -142,8 +142,20 @@ export function parseCatalog(data: unknown): Entry[] {
   return kept;
 }
 
+/** Case, width and runs of spaces do not change a query (NFKC, lowercased). */
+const fold = (text: string) =>
+  text.normalize("NFKC").toLocaleLowerCase().replace(/\s+/gu, " ").trim();
+/** Also drops spaces and punctuation: 「需求 编译」 and 「Requirement-Compilation」 still match. */
+const squash = (text: string) => fold(text).replace(/[\s\p{P}]/gu, "");
+
+/**
+ * Matches every term against title, summary, body, phase, kind, roles and a
+ * skill's 别名 (典型问法 live there too, ADR-044 §5.1). Ranking uses only the
+ * text: usage never changes the order, so a rarely used core skill named
+ * exactly still comes first.
+ */
 export function searchCatalog(entries: Entry[], query: string) {
-  const terms = query.trim().toLocaleLowerCase().split(/\s+/u);
+  const terms = fold(query).split(" ");
   const roles = new Map(
     entries
       .filter((entry) => entry.kind === "roles")
@@ -151,15 +163,18 @@ export function searchCatalog(entries: Entry[], query: string) {
   );
   // Title hits first (exact, then prefix, then anywhere), so the thing the
   // user named outranks everything that merely mentions it.
-  const whole = terms.join(" ");
+  const whole = squash(query);
   // A skill's 别名 names it as much as its title does (ADR-044 §5.1).
   const rank = (entry: Entry) =>
     Math.min(
       ...[entry.title, ...(entry.skill?.aliases ?? [])].map((name) => {
-        const title = name.toLocaleLowerCase();
-        if (title === whole) return 0;
+        const title = fold(name);
+        if (squash(name) === whole) return 0;
         if (title.startsWith(terms[0])) return 1;
-        return terms.every((term) => title.includes(term)) ? 2 : 3;
+        return terms.every((term) => title.includes(term)) ||
+          (!!whole && squash(name).includes(whole))
+          ? 2
+          : 3;
       }),
     );
   const found = entries.filter((entry) => {
@@ -171,8 +186,12 @@ export function searchCatalog(entries: Entry[], query: string) {
       labels[entry.kind],
       ...(entry.skill?.aliases ?? []),
       ...entry.roleIds.map((id) => roles.get(id) ?? ""),
-    ].map((field) => field.toLocaleLowerCase());
-    return terms.every((term) => fields.some((field) => field.includes(term)));
+    ];
+    const folded = fields.map(fold);
+    return (
+      terms.every((term) => folded.some((field) => field.includes(term))) ||
+      (!!whole && fields.some((field) => squash(field).includes(whole)))
+    );
   });
   const ranks = new Map(found.map((entry) => [entry.id, rank(entry)]));
   return found.sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!);
