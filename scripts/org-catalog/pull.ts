@@ -149,6 +149,36 @@ export type PullResult =
   | { status: "refused"; reason: string }
   | { status: "busy" };
 
+/**
+ * Refuses local changes, including edits hidden from status by skip-worktree
+ * or assume-unchanged. Catalog paths HEAD lacks (a checkout from before the
+ * marker existed) are skipped; status already reports them if they exist.
+ */
+async function refuseLocalEdits(checkout: string) {
+  if ((await changedPaths(checkout)).length)
+    refuse("Checkout has local changes");
+  const hidden = (await git(checkout, ["ls-files", "-v", "-z"]))
+    .split("\0")
+    .filter((entry) => entry[0] === "S" || /^[a-z]/.test(entry));
+  if (hidden.length) refuse("Checkout hides local edits from Git");
+  for (const path of publishPaths) {
+    let committed: string;
+    try {
+      committed = await git(checkout, [
+        "rev-parse",
+        "--verify",
+        `HEAD:${path}`,
+      ]);
+    } catch {
+      continue;
+    }
+    const onDisk = await attempt(`${path} is missing from the checkout`, () =>
+      git(checkout, ["hash-object", "--", path]),
+    );
+    if (committed !== onDisk) refuse(`${path} differs from HEAD`);
+  }
+}
+
 const candidateRef = "refs/prompt-hub/org-candidate";
 
 /** Writes the candidate's catalog files into an isolated directory for checking. */
@@ -250,8 +280,8 @@ async function pullAndCheck(
     git(checkout, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
   );
   if (head !== branch) refuse(`Checkout is not on ${branch}`);
-  if ((await changedPaths(checkout)).length)
-    refuse("Checkout has local changes");
+  // Before anything moves: a dirty or hidden edit keeps HEAD where it is.
+  await refuseLocalEdits(checkout);
   const before = await git(checkout, ["rev-parse", "HEAD"]);
 
   // Fetch exactly the published branch into a private ref; a deleted branch
@@ -305,16 +335,7 @@ async function pullAndCheck(
   );
   if ((await git(checkout, ["rev-parse", "HEAD"])) !== revision)
     refuse("HEAD does not match the verified commit");
-  // Hidden local edits (skip-worktree, assume-unchanged) do not show in status.
-  if ((await changedPaths(checkout)).length)
-    refuse("Checkout has local changes");
-  for (const path of publishPaths) {
-    const committed = await git(checkout, ["rev-parse", `HEAD:${path}`]);
-    const onDisk = await attempt(`${path} is missing from the checkout`, () =>
-      git(checkout, ["hash-object", "--", path]),
-    );
-    if (committed !== onDisk) refuse(`${path} differs from HEAD`);
-  }
+  await refuseLocalEdits(checkout);
   return {
     schemaVersion: 1,
     revision,

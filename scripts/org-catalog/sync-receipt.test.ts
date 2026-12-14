@@ -357,14 +357,32 @@ describe("signed publish marker and local sync receipt", () => {
     expect(await receiptText()).toBeNull();
   });
 
-  it("rejects an edit hidden behind skip-worktree", async () => {
-    await git(checkout, [
-      "update-index",
-      "--skip-worktree",
-      "catalog/skills.json",
-    ]);
-    await writeFile(join(checkout, "catalog", "skills.json"), "tampered\n");
-    expectRefused(await pull(T0 + minute), /differs from HEAD/);
+  it.each([["--skip-worktree"], ["--assume-unchanged"]])(
+    "rejects an edit hidden behind %s before fast-forwarding",
+    async (flag) => {
+      await pull(T0 + minute);
+      const before = await head();
+      await publish(T0 + 10 * minute);
+      await git(checkout, ["update-index", flag, "catalog/skills.json"]);
+      await writeFile(join(checkout, "catalog", "skills.json"), "tampered\n");
+      expectRefused(await pull(T0 + 11 * minute), /hides local edits/);
+      expect(await head()).toBe(before);
+      expect(await receiptText()).toBeNull();
+    },
+  );
+
+  it("syncs a first upgrade from a checkout that has no marker yet", async () => {
+    // Clone the pre-marker history (README only), then let the publish land.
+    await rm(checkout, { recursive: true });
+    const legacy = await git(work, ["rev-parse", "HEAD~1"]);
+    await git(base, ["clone", "--quiet", upstream, checkout]);
+    await git(checkout, ["reset", "--quiet", "--hard", legacy]);
+    expect(
+      await readdir(checkout).then((names) => names.includes(markerFile)),
+    ).toBe(false);
+    const result = await pull(T0 + minute);
+    expect(result.status).toBe("synced");
+    expect(await head()).toBe(await git(work, ["rev-parse", "HEAD"]));
   });
 
   it("invalidates the receipt when the fetch fails", async () => {
