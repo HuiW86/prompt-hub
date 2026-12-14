@@ -26,7 +26,7 @@ related:
 
 ## 2. 状态
 
-`Accepted`，2026-12-14 HuiW86 批准（[#86 批准回执](https://github.com/HuiW86/prompt-hub/issues/86#issuecomment-7685395307)）。批准对象是提交 `9410084` 的本 ADR 全文，同意检查通过后继续 I-03（#88）。
+`Accepted`，2026-12-14 02:17 UTC（北京时间 10:17） HuiW86 批准（[#86 批准回执](https://github.com/HuiW86/prompt-hub/issues/86#issuecomment-7685395307)）。批准对象是提交 `9410084` 的本 ADR 全文，同意检查通过后继续 I-03（#88）。
 
 批准只覆盖契约与后续工程实施，下列事项**未获批**，仍按 §5.5 各自另行授权：
 

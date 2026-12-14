@@ -26,20 +26,24 @@
 ## In Progress
 
 - PR #68：`docs: M2 信息架构交付包 v0.1`（open，`docs/m2-ia-package`）
-- **M-02 核心技能检索与可用性**：验收契约在 PR #92（草稿，分支 `codex/m02-skill-discovery` 的 `specs/milestones/M-02/`，未合并）；工作单 #86–#91，实现均为草稿 PR，**都未合并**
-  - I-01（#86）：ADR-044 技能登记契约与两库对账规则，PR #93。2026-12-14 HuiW86 批准契约（[#86 批准回执](https://github.com/HuiW86/prompt-hub/issues/86#issuecomment-7685395307)），同意检查通过后继续 #88；批准**不含**合并、生产 Notion 写入、启用技能与最终验收
+- **M-02 核心技能检索与可用性**：验收契约在 PR #92（草稿，分支 `codex/m02-skill-discovery` 的 `specs/milestones/M-02/`，未合并）；工作单 #86–#91 的实现都已交付为草稿 PR（#93–#97、#99），后续修正在 #100、#102、#105、#107，**都未合并**
+  - I-01（#86）：ADR-044 技能登记契约与两库对账规则，PR #93。2026-12-14 02:17 UTC（北京时间 10:17） HuiW86 批准契约（[#86 批准回执](https://github.com/HuiW86/prompt-hub/issues/86#issuecomment-7685395307)），同意检查通过后继续 #88；批准**不含**合并、生产 Notion 写入、启用技能与最终验收
   - 私有逐 ID 对账只完成初筛，未经人工确认（汇总见 `docs/skill-index/reconciliation.md`）
 
 ## Next Actions
 
 ### M-02（以 #86–#91 为准）
 
-0. 继续 I-03（#88，草稿 PR #95）；I-02 / I-04 / I-05 / I-06 见 #87、#89、#90、#91 及各自草稿 PR。ADR-044 的批次 diff 需人整批确认，写入生产 Notion 另需专门写入授权，启用技能只由人工操作（ADR-044 §2、§5.5）
+- 按 #91（I-06 受控登记、同步对账与原生验收）、#103（小库撤回后旧回执仍可复制）、#106（仅撤回的签发与拉取）、#109（仅撤回计划接入与停用回退）核对各草稿 PR 的集成顺序与组合结果。#91 为 R3、生产前阻塞：涉及生产写入、启用、密钥或真实同步的步骤一律不自动执行，等人逐项授权
+- ADR-044 的批次 diff 需人整批确认，写入生产 Notion 另需专门写入授权，启用技能只由人工操作（ADR-044 §2、§5.5）
 
 ### M3 收口（以 issue #63 为准）
 
 1. 本机安装版已是 `0.4.1`（2026-12-14 协调端读 `/Applications/prompt-hub.app` 的 `Info.plist`，`CFBundleShortVersionString` = `0.4.1`）；是经自动更新还是手动安装未核，也不代表 M-02 的新能力已启用
-2. **配置 `Sync organization catalog` 工作流凭据与变量**（2026-12-14 核对：最近三次定时运行仍失败，失败原因本轮未复核；12/07 时为 `GH_TOKEN` 为空）：在仓库 Settings → Secrets and variables → Actions 补齐 Secrets `ORG_REPO_TOKEN`、`NOTION_TOKEN`，以及 Variables `NOTION_ROLES_DATA_SOURCE_ID`、`NOTION_PROMPTS_DATA_SOURCE_ID`（明细见 `scripts/org-catalog/README.md`），然后手动 `workflow_dispatch` 验绿
+2. **`Sync organization catalog` 工作流凭据与变量**（人工操作，执行方不补密钥、不触发同步）：2026-12-14 协调端复核最近 5 次定时运行都失败，run `49220902467` 的 `GH_TOKEN` 为空（对应 `secrets.ORG_REPO_TOKEN` 取值为空）。配置分两份，不要混用：
+   - **当前 `main`**：Secrets `ORG_REPO_TOKEN`、`NOTION_TOKEN`；Variables 为八库数据源 `NOTION_{ROLES,PROMPTS,STAGES,DELIVERABLES,FLOWS,SKILLS,RESOURCES,RACI}_DATA_SOURCE_ID`（见 `.github/workflows/org-catalog.yml`、`scripts/org-catalog/README.md`）
+   - **M-02 目标**（#99 未合并，#109 尚无 PR）：Secrets 增加签发用的 `ORG_CATALOG_SIGNING_KEY`，共 3 个；同样 8 个数据源变量；另加 #109 的仓库变量开关（名称以 #109 合并版为准），默认关闭、保持原路径
+   - 配置完成后是否手动 `workflow_dispatch`，由人决定
 3. 审核/处理 open PR #68（M2 信息架构交付包）并补齐 issue #63 上已达成的 M3 进度勾选
 
 ### M4（内容与角色插件）
@@ -77,7 +81,7 @@
 
 ## Verify
 
-- 交接指针核对（2026-12-14，#108）：`gh release view` 确认 `v0.4.0`、`v0.4.1` 均已发布（非草稿）；`gh run list --workflow org-catalog.yml` 最近三次定时运行均失败；M-02 相关草稿 PR #93–#97、#99、#100、#102、#105、#107 均未合并
+- 交接指针核对（2026-12-14，#108）：`gh release view` 确认 `v0.4.0`、`v0.4.1` 均已发布（非草稿）；`gh run list --workflow org-catalog.yml` 最近 5 次定时运行均失败，run `49220902467` 日志中 `GH_TOKEN` 为空；M-02 相关草稿 PR #93–#97、#99、#100、#102、#105、#107 及计划 PR #92 均未合并
 - 本地全量质量与真机门禁（2026-12-07）：
   - `pnpm lint` + `pnpm exec prettier --check .` → 0 error
   - `pnpm test` → **12 文件 / 93 条** passed（含 `bench/hotkey-wake.test.ts` 4 条、`scripts/org-plugins/generate.test.ts` 3 条、`scripts/doc-governance` 2 条）
