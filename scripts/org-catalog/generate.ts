@@ -183,13 +183,33 @@ function raciByRole(rows: CatalogRow[]) {
 
 /** Libraries whose rows can be taken; a withdrawn row there is not output. */
 const withdrawable = ["prompts", "skills", "resources"] as const;
+type Withdrawable = (typeof withdrawable)[number];
+/** Skill relations whose withdrawn target withdraws the skill, by target library. */
+const cascadeFields = { 来源提示词: "prompts", 依赖资源: "resources" } as const;
+type CascadeField = keyof typeof cascadeFields;
+
+/**
+ * Status evidence for rows this generation leaves out on purpose. `direct`:
+ * pages of that library whose own 状态 or 启用状态 withdraws them. `cascaded`:
+ * skills left out only because a relation names a directly withdrawn page,
+ * with the relations they carry in this snapshot.
+ */
+type Withdrawals = {
+  direct: Record<Withdrawable, Set<string>>;
+  cascaded: Map<string, Record<CascadeField, string[]>>;
+};
 
 /**
  * ADR-044 withdrawal and reference rules over generated rows. Returns notes
- * for the change log (dropped rows, duplicate 依赖 lines).
+ * for the change log (dropped rows, duplicate 依赖 lines) and the withdrawal
+ * evidence the deletion limit may exempt.
  */
 function applySkillPolicy(rows: CatalogRows) {
   const notes: string[] = [];
+  const withdrawals: Withdrawals = {
+    direct: { prompts: new Set(), skills: new Set(), resources: new Set() },
+    cascaded: new Map(),
+  };
   const title = (row: CatalogRow) => String(row.properties.名称);
   for (const library of withdrawable)
     rows[library] = rows[library].filter((row) => {
@@ -197,12 +217,21 @@ function applySkillPolicy(rows: CatalogRows) {
         row.properties.状态 as string | undefined,
         row.properties.启用状态 as string | undefined,
       );
-      if (withdrawn)
+      if (withdrawn) {
+        withdrawals.direct[library].add(row.id);
         notes.push(
           `! ${library}: ${title(row)} (${row.id}) withdrawn, not output`,
         );
+      }
       return !withdrawn;
     });
+  const relations = (row: CatalogRow) =>
+    Object.fromEntries(
+      Object.keys(cascadeFields).map((field) => [
+        field,
+        (row.properties[field] as string[] | undefined) ?? [],
+      ]),
+    ) as Record<CascadeField, string[]>;
   const refs = (row: CatalogRow) => [
     ...((row.properties.来源提示词 as string[] | undefined) ?? []),
     ...((row.properties.依赖资源 as string[] | undefined) ?? []),
@@ -215,10 +244,12 @@ function applySkillPolicy(rows: CatalogRows) {
     );
     if (!blocked.size) break;
     rows.skills = rows.skills.filter((row) => {
-      if (blocked.has(row.id))
+      if (blocked.has(row.id)) {
+        withdrawals.cascaded.set(row.id, relations(row));
         notes.push(
           `! skills: ${title(row)} (${row.id}) cites withdrawn 来源提示词 or 依赖资源, not output`,
         );
+      }
       return !blocked.has(row.id);
     });
   }
@@ -247,7 +278,44 @@ function applySkillPolicy(rows: CatalogRows) {
     new Set(sourceLibrariesOutput(rows).map((row) => row.id)),
     rows.skills.map((row) => catalogRow("skills", row)),
   );
-  return notes;
+  return { notes, withdrawals };
+}
+
+/**
+ * Why a row of the previous catalog may leave without counting against the
+ * deletion limit, or undefined when nothing proves it was withdrawn. Only a
+ * page of the same library with the same ID and a withdrawing status proves a
+ * withdrawal; a missing page never does. A skill left out for a withdrawn
+ * relation counts only when the previous catalog already carried that same
+ * relation and this snapshot still does.
+ */
+function withdrawalProof(
+  withdrawals: Withdrawals,
+  library: CatalogLibrary,
+  id: string,
+  before: Record<string, unknown> | undefined,
+) {
+  if ((withdrawable as readonly string[]).includes(library))
+    if (withdrawals.direct[library as Withdrawable].has(id)) return "withdrawn";
+  const now = library === "skills" && withdrawals.cascaded.get(id);
+  if (!now || !before) return undefined;
+  for (const [field, target] of Object.entries(cascadeFields) as [
+    CascadeField,
+    Withdrawable,
+  ][]) {
+    const old = before[field];
+    if (
+      Array.isArray(old) &&
+      old.some(
+        (ref) =>
+          typeof ref === "string" &&
+          now[field].includes(ref) &&
+          withdrawals.direct[target].has(ref),
+      )
+    )
+      return "cites a withdrawn page";
+  }
+  return undefined;
 }
 
 const sourceLibrariesOutput = (rows: CatalogRows) =>
@@ -326,8 +394,8 @@ function buildCatalog(snapshot: unknown) {
     rows[library].sort((left, right) => compare(left.id, right.id));
     for (const row of rows[library]) catalogRow(library, row);
   }
-  const notes = applySkillPolicy(rows);
-  return { rows, notes };
+  const { notes, withdrawals } = applySkillPolicy(rows);
+  return { rows, notes, withdrawals };
 }
 
 /** Previous rows by ID with a title for the change log; accepts the pre-contract arrays. */
@@ -345,7 +413,12 @@ async function previousRows(root: string, library: CatalogLibrary) {
       const row = record(value);
       if (typeof row?.id !== "string" || typeof row.title !== "string")
         throw Error(`${library}: invalid previous catalog file`);
-      return { id: row.id, title: row.title, json: "" };
+      return {
+        id: row.id,
+        title: row.title,
+        json: "",
+        properties: undefined,
+      };
     });
   const file = record(parsed);
   if (
@@ -356,7 +429,12 @@ async function previousRows(root: string, library: CatalogLibrary) {
     throw Error(`${library}: invalid previous catalog file`);
   return file.rows.map((row) => {
     const fields = catalogRow(library, row);
-    return { id: fields.id, title: fields.title, json: json(row) };
+    return {
+      id: fields.id,
+      title: fields.title,
+      json: json(row),
+      properties: record(record(row)?.properties),
+    };
   });
 }
 
@@ -365,19 +443,30 @@ export async function writeCatalog(
   root: string,
   commitMessage?: string,
 ) {
-  const { rows, notes } = buildCatalog(snapshot);
+  const { rows, notes, withdrawals } = buildCatalog(snapshot);
   const changes: string[] = [];
   for (const library of catalogLibraries) {
     const previous = await previousRows(root, library);
     const old = new Map(previous.map((row) => [row.id, row]));
     const next = new Set(rows[library].map((row) => row.id));
-    const removed = previous.filter((row) => !next.has(row.id));
-    if (removed.length > previous.length / 5)
+    const removed = previous
+      .filter((row) => !next.has(row.id))
+      .map((row) => ({
+        ...row,
+        proof: withdrawalProof(withdrawals, library, row.id, row.properties),
+      }));
+    // Withdrawn rows leave freely; every other missing row is counted against
+    // the old rows that remain, so withdrawals never widen the allowance.
+    const missing = removed.filter((row) => !row.proof).length;
+    const remaining = previous.length - (removed.length - missing);
+    if (missing > remaining / 5)
       throw Error(
-        `${library}: deletion limit exceeded (${removed.length}/${previous.length}, max 20%)`,
+        `${library}: deletion limit exceeded (${missing}/${remaining} rows missing without withdrawal evidence, max 20%; ${removed.length - missing} withdrawn not counted)`,
       );
     for (const row of removed)
-      changes.push(`- ${library}: ${row.title} (${row.id})`);
+      changes.push(
+        `- ${library}: ${row.title} (${row.id})${row.proof ? `, ${row.proof}` : ""}`,
+      );
     for (const row of rows[library]) {
       const before = old.get(row.id);
       if (!before || before.json !== json(row))
