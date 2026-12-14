@@ -2,6 +2,7 @@
 
 ```yaml
 id: I-02
+github: 87
 milestone: M-02
 type: feature
 risk: R2
