@@ -4,9 +4,25 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildOrgPlugins,
+  loadOrgCatalog,
   writeOrgPlugins,
   type OrgCatalog,
 } from "./generate.ts";
+import type { SkillMeta } from "../../src/org/skill-policy.ts";
+
+/** A registration that passes every ADR-044 distribution rule. */
+const approved = (id: string, extra: Partial<SkillMeta> = {}): SkillMeta => ({
+  id,
+  version: "V1",
+  status: "可用",
+  enablement: "已启用",
+  canonical: "github.com/HuiW86/skills/prd",
+  invocation: "/prd 评估这个需求",
+  dependencies: ["无"],
+  verifiedVersion: "V1",
+  evidence: ["https://example.invalid/evidence"],
+  ...extra,
+});
 
 function makeFixtureCatalog(): OrgCatalog {
   return {
@@ -82,6 +98,7 @@ function makeFixtureCatalog(): OrgCatalog {
         summary: "八维产品化评估",
         body: "逐维检查用户、场景、边界与验收。",
         url: "https://app.notion.com/p/skill1",
+        meta: approved("skill0001"),
       },
     ],
     prompts: [
@@ -163,7 +180,7 @@ describe("org role plugin generator", () => {
     );
   });
 
-  it("describes skills by 用途, bundles their source prompts and prefers 英文名", () => {
+  it("describes skills by 用途, points to the 正本 and names source prompts without copying them", () => {
     const catalog = makeFixtureCatalog();
     catalog.roles.push({
       id: "rolese001",
@@ -193,6 +210,10 @@ describe("org role plugin generator", () => {
         url: "https://app.notion.com/p/skill2",
         englishName: "ai-product-walkthrough",
         sourcePromptIds: ["prompt003"],
+        meta: approved("skill0002", {
+          version: "V0.1",
+          verifiedVersion: "V0.1",
+        }),
       },
     ];
     const res = buildOrgPlugins(catalog);
@@ -206,14 +227,21 @@ describe("org role plugin generator", () => {
       expect(skill?.content).toContain(
         'description: "产品开发完成后，从六个体验维度走查并按严重度分级。"',
       );
-      expect(skill?.content).not.toContain("V0.1");
-      expect(skill?.content).toContain("按六个维度走查并输出问题清单。");
-      // The source prompt ships inside the skill, not again as a command.
+      expect(skill?.content).not.toContain("V0.1 · 待验证");
+      expect(skill?.content).toContain(
+        "执行正本：github.com/HuiW86/skills/prd",
+      );
+      expect(skill?.content).toContain("来源提示词：AI 产品走查验收");
+      // The skill points to its 正本; it never becomes a second copy of the
+      // procedure, which ships once, as its own read-only command.
+      expect(skill?.content).not.toContain("按六个维度走查并输出问题清单。");
+      expect(skill?.content).toContain("只读，不是正本");
       expect(
-        res.files.some((f) =>
-          f.path.startsWith(`plugins/${role}/skills/walkthrough-command/`),
-        ),
-      ).toBe(false);
+        res.files.find(
+          (f) =>
+            f.path === `plugins/${role}/skills/walkthrough-command/SKILL.md`,
+        )?.content,
+      ).toContain("按六个维度走查并输出问题清单。");
     }
 
     expect(res.fallbackNames).toEqual([
@@ -240,6 +268,93 @@ describe("org role plugin generator", () => {
     expect(res.fallbackNames.map((f) => f.slug)).toContain(
       "prd-eight-dimensions",
     );
+  });
+
+  describe("ADR-044 distribution rules", () => {
+    const shipped = (catalog: OrgCatalog) =>
+      buildOrgPlugins(catalog).files.some((f) =>
+        f.path.endsWith("/skills/prd-eight-dimensions/SKILL.md"),
+      );
+    const withMeta = (meta: SkillMeta | undefined) => {
+      const catalog = makeFixtureCatalog();
+      catalog.skills[0].meta = meta;
+      return catalog;
+    };
+
+    it("ships an approved, verified skill and is idempotent", () => {
+      const catalog = makeFixtureCatalog();
+      expect(shipped(catalog)).toBe(true);
+      expect(buildOrgPlugins(catalog).withheld).toEqual([]);
+      expect(buildOrgPlugins(catalog).files).toEqual(
+        buildOrgPlugins(makeFixtureCatalog()).files,
+      );
+    });
+
+    it.each([
+      ["legacy row without a registration", undefined, "not-enabled"],
+      [
+        "待过滤",
+        approved("skill0001", { enablement: "待过滤" }),
+        "not-enabled",
+      ],
+      [
+        "status not 可用",
+        approved("skill0001", { status: "待开发" }),
+        "status-unavailable",
+      ],
+      ["version drift", approved("skill0001", { version: "V2" }), "unverified"],
+      [
+        "no evidence",
+        approved("skill0001", { evidence: undefined }),
+        "unverified",
+      ],
+      [
+        "unknown 正本",
+        approved("skill0001", { canonical: undefined }),
+        "canonical-unknown",
+      ],
+      [
+        "正本 inside the generated plugins",
+        approved("skill0001", {
+          canonical: "plugins/product-manager/skills/x",
+        }),
+        "canonical-generated",
+      ],
+      [
+        "unknown dependencies",
+        approved("skill0001", { dependencies: undefined }),
+        "dependencies-unknown",
+      ],
+    ] as const)("withholds a skill with %s", (_, meta, reason) => {
+      const catalog = withMeta(meta as SkillMeta | undefined);
+      expect(shipped(catalog)).toBe(false);
+      expect(buildOrgPlugins(catalog).withheld[0].reasons).toContain(reason);
+    });
+
+    it("withholds a skill whose source prompt or dependency is withdrawn or missing", () => {
+      const missingPrompt = makeFixtureCatalog();
+      missingPrompt.skills[0].sourcePromptIds = ["withdrawn01"];
+      expect(shipped(missingPrompt)).toBe(false);
+      expect(buildOrgPlugins(missingPrompt).withheld[0].reasons).toEqual([
+        "source-prompt-missing",
+      ]);
+      const missingDependency = withMeta(
+        approved("skill0001", { dependencyIds: ["resource01"] }),
+      );
+      expect(shipped(missingDependency)).toBe(false);
+      missingDependency.knownIds = ["resource01"];
+      expect(shipped(missingDependency)).toBe(true);
+    });
+
+    it("never ships a skill without a generated role", () => {
+      const catalog = makeFixtureCatalog();
+      catalog.skills[0].roleIds = [];
+      expect(shipped(catalog)).toBe(false);
+      catalog.skills[0].roleIds = ["unknownrole"];
+      expect(shipped(catalog)).toBe(false);
+      catalog.skills[0].roleIds = ["rolehuman"];
+      expect(shipped(catalog)).toBe(false);
+    });
   });
 
   it("avoids slug collisions when Notion UUIDs share the same leading 8-char prefix", () => {
@@ -299,6 +414,141 @@ describe("org role plugin generator", () => {
       includePlaceholders: true,
     });
     expect(filtered.plugins.map((p) => p.slug)).toEqual(["security-engineer"]);
+  });
+
+  describe("catalog loading", () => {
+    const envelope = (library: string, rows: unknown[], generation = "abc") =>
+      JSON.stringify({ schemaVersion: 1, library, generation, rows });
+    const role = {
+      id: "rolepm001",
+      url: "https://app.notion.com/p/rolepm001",
+      properties: { 名称: "产品经理", 系统提示词: "需求定义主责角色" },
+      raci: {},
+    };
+    const prompt = (id: string, enablement: string | null) => ({
+      id,
+      url: `https://app.notion.com/p/${id}`,
+      properties: {
+        名称: `提示词 ${id}`,
+        正文: `未授权正文 ${id}`,
+        什么时候用: "",
+        环节: "规划",
+        角色: ["rolepm001"],
+        启用状态: enablement,
+      },
+    });
+    const skill = (properties: Record<string, unknown>) => ({
+      id: "skill0001",
+      url: "https://app.notion.com/p/skill0001",
+      properties: {
+        名称: "PRD 评估",
+        用途: "评估需求",
+        版本: "V1",
+        状态: "可用",
+        角色: ["rolepm001"],
+        启用状态: "已启用",
+        正本: "github.com/HuiW86/skills/prd",
+        调用句: "/prd",
+        依赖: "无",
+        验证版本: "V1",
+        证据链接: "https://example.invalid/e",
+        ...properties,
+      },
+    });
+    const withDir = async (
+      files: Record<string, string>,
+      run: (dir: string) => Promise<void>,
+    ) => {
+      const dir = await mkdtemp(join(tmpdir(), "ph-org-plugins-load-"));
+      try {
+        for (const [name, content] of Object.entries(files))
+          await writeFile(join(dir, `${name}.json`), content);
+        await run(dir);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    };
+
+    it("refuses mixed generations and a mix of legacy and generated files", async () => {
+      await withDir(
+        {
+          roles: envelope("roles", [role]),
+          prompts: envelope("prompts", [], "def"),
+        },
+        async (dir) => {
+          await expect(loadOrgCatalog(dir)).rejects.toThrow(/generations/);
+        },
+      );
+      await withDir(
+        {
+          roles: envelope("roles", [role]),
+          skills: JSON.stringify([{ id: "s", title: "旧技能", body: "旧" }]),
+        },
+        async (dir) => {
+          await expect(loadOrgCatalog(dir)).rejects.toThrow(/generations/);
+        },
+      );
+    });
+
+    it("drops withdrawn prompts and the skills that cite them, and ignores registrations on legacy rows", async () => {
+      await withDir(
+        {
+          roles: envelope("roles", [role]),
+          prompts: envelope("prompts", [
+            prompt("prompt0001", "暂不启用"),
+            prompt("prompt0002", null),
+          ]),
+          skills: envelope("skills", [skill({ 来源提示词: ["prompt0001"] })]),
+        },
+        async (dir) => {
+          const catalog = await loadOrgCatalog(dir);
+          expect(catalog.prompts.map((p) => p.id)).toEqual(["prompt0002"]);
+          const res = buildOrgPlugins(catalog);
+          const text = res.files.map((f) => f.content).join("\n");
+          expect(text).not.toContain("未授权正文 prompt0001");
+          expect(text).toContain("未授权正文 prompt0002");
+          expect(res.withheld.map((w) => w.reasons)).toEqual([
+            ["source-prompt-missing"],
+          ]);
+        },
+      );
+      await withDir(
+        {
+          skills: JSON.stringify([
+            {
+              id: "skill0001",
+              title: "旧技能",
+              roleIds: ["rolepm001"],
+              skill: { id: "skill0001", enablement: "已启用" },
+            },
+          ]),
+          roles: JSON.stringify([
+            { id: "rolepm001", title: "产品经理", body: "需求" },
+          ]),
+        },
+        async (dir) => {
+          const res = buildOrgPlugins(await loadOrgCatalog(dir));
+          expect(res.withheld[0].reasons).toContain("not-enabled");
+        },
+      );
+    });
+
+    it("ships an approved generated skill and regenerates identical bytes", async () => {
+      await withDir(
+        {
+          roles: envelope("roles", [role]),
+          prompts: envelope("prompts", []),
+          skills: envelope("skills", [skill({})]),
+        },
+        async (dir) => {
+          const first = buildOrgPlugins(await loadOrgCatalog(dir));
+          const second = buildOrgPlugins(await loadOrgCatalog(dir));
+          expect(first.withheld).toEqual([]);
+          expect(first.plugins[0].skillCount).toBe(1);
+          expect(second.files).toEqual(first.files);
+        },
+      );
+    });
   });
 
   it("writes marketplace.json and plugins tree atomically from catalog files", async () => {

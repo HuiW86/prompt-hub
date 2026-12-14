@@ -16,10 +16,16 @@ import {
   record,
   schemaVersion,
   sourceLibraries,
+  validateLegacyIds,
   type CatalogLibrary,
   type FieldSpec,
   type SourceLibrary,
 } from "../../src/org/catalog-contract.ts";
+import {
+  blockedSkills,
+  isWithdrawn,
+  lines,
+} from "../../src/org/skill-policy.ts";
 export { phases } from "../../src/org/catalog-contract.ts";
 
 type CatalogRow = {
@@ -175,7 +181,83 @@ function raciByRole(rows: CatalogRow[]) {
   return byRole;
 }
 
+/** Libraries whose rows can be taken; a withdrawn row there is not output. */
+const withdrawable = ["prompts", "skills", "resources"] as const;
+
+/**
+ * ADR-044 withdrawal and reference rules over generated rows. Returns notes
+ * for the change log (dropped rows, duplicate 依赖 lines).
+ */
+function applySkillPolicy(rows: CatalogRows) {
+  const notes: string[] = [];
+  const title = (row: CatalogRow) => String(row.properties.名称);
+  for (const library of withdrawable)
+    rows[library] = rows[library].filter((row) => {
+      const withdrawn = isWithdrawn(
+        row.properties.状态 as string | undefined,
+        row.properties.启用状态 as string | undefined,
+      );
+      if (withdrawn)
+        notes.push(
+          `! ${library}: ${title(row)} (${row.id}) withdrawn, not output`,
+        );
+      return !withdrawn;
+    });
+  const refs = (row: CatalogRow) => [
+    ...((row.properties.来源提示词 as string[] | undefined) ?? []),
+    ...((row.properties.依赖资源 as string[] | undefined) ?? []),
+  ];
+  // A skill citing a withdrawn skill is withdrawn too, so repeat to a fixpoint.
+  for (;;) {
+    const blocked = blockedSkills(
+      rows.skills.map((row) => ({ id: row.id, refs: refs(row) })),
+      new Set(sourceLibrariesOutput(rows).map((row) => row.id)),
+    );
+    if (!blocked.size) break;
+    rows.skills = rows.skills.filter((row) => {
+      if (blocked.has(row.id))
+        notes.push(
+          `! skills: ${title(row)} (${row.id}) cites withdrawn 来源提示词 or 依赖资源, not output`,
+        );
+      return !blocked.has(row.id);
+    });
+  }
+  // ADR-044 §5.2 rule 7: a 依赖 line naming a 依赖资源 target is a duplicate.
+  const names = new Map(
+    sourceLibrariesOutput(rows).map((row) => [row.id, title(row)]),
+  );
+  for (const row of rows.skills) {
+    const text = row.properties.依赖;
+    if (typeof text !== "string") continue;
+    const related = new Set(
+      ((row.properties.依赖资源 as string[] | undefined) ?? []).map(
+        (id) => names.get(id) ?? "",
+      ),
+    );
+    const kept = lines(text).filter((line) => {
+      if (!related.has(line)) return true;
+      notes.push(
+        `! skills: ${title(row)} (${row.id}) 依赖 line "${line}" duplicates 依赖资源; delete it in Notion`,
+      );
+      return false;
+    });
+    row.properties.依赖 = kept.join("\n");
+  }
+  validateLegacyIds(
+    new Set(sourceLibrariesOutput(rows).map((row) => row.id)),
+    rows.skills.map((row) => catalogRow("skills", row)),
+  );
+  return notes;
+}
+
+const sourceLibrariesOutput = (rows: CatalogRows) =>
+  catalogLibraries.flatMap((library) => rows[library]);
+
 export function generateCatalog(snapshot: unknown): CatalogRows {
+  return buildCatalog(snapshot).rows;
+}
+
+function buildCatalog(snapshot: unknown) {
   const source = readSources(snapshot);
   const pick = (row: CatalogRow, library: CatalogLibrary) => {
     const names = Object.keys(
@@ -244,7 +326,8 @@ export function generateCatalog(snapshot: unknown): CatalogRows {
     rows[library].sort((left, right) => compare(left.id, right.id));
     for (const row of rows[library]) catalogRow(library, row);
   }
-  return rows;
+  const notes = applySkillPolicy(rows);
+  return { rows, notes };
 }
 
 /** Previous rows by ID with a title for the change log; accepts the pre-contract arrays. */
@@ -282,7 +365,7 @@ export async function writeCatalog(
   root: string,
   commitMessage?: string,
 ) {
-  const rows = generateCatalog(snapshot);
+  const { rows, notes } = buildCatalog(snapshot);
   const changes: string[] = [];
   for (const library of catalogLibraries) {
     const previous = await previousRows(root, library);
@@ -322,7 +405,7 @@ export async function writeCatalog(
     if (commitMessage)
       await writeFile(
         commitMessage,
-        `chore(catalog): sync Notion\n\n${changes.join("\n")}\n`,
+        `chore(catalog): sync Notion\n\n${[...changes, ...notes].join("\n")}\n`,
       );
     const catalog = join(root, "catalog");
     await mkdir(catalog, { recursive: true });

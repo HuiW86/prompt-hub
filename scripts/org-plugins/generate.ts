@@ -11,8 +11,16 @@ import { dirname, join } from "node:path";
 import {
   catalogRow,
   englishNameField,
+  schemaVersion,
   type CatalogLibrary,
 } from "../../src/org/catalog-contract.ts";
+import {
+  blockedSkills,
+  evaluateSkill,
+  isWithdrawn,
+  type SkillMeta,
+  type SkillReason,
+} from "../../src/org/skill-policy.ts";
 
 export type RoleItem = {
   id: string;
@@ -48,6 +56,8 @@ export type SkillItem = {
   englishName?: string;
   /** 来源提示词: prompts whose 正文 is the skill's procedure. */
   sourcePromptIds?: string[];
+  /** SkillMeta v1 (ADR-044); legacy rows carry only the id, so they never ship. */
+  meta?: SkillMeta;
 };
 
 export type DeliverableItem = {
@@ -78,6 +88,8 @@ export type GateItem = {
 };
 
 export type OrgCatalog = {
+  /** IDs of every other row a 依赖资源 relation may point to. */
+  knownIds?: string[];
   roles: RoleItem[];
   prompts: PromptItem[];
   skills: SkillItem[];
@@ -123,8 +135,16 @@ export type FallbackName = {
   slug: string;
 };
 
+/** A skill of a generated role that the plugin does not ship, and why. */
+export type WithheldSkill = {
+  id: string;
+  title: string;
+  reasons: (SkillReason | "source-prompt-missing" | "dependency-missing")[];
+};
+
 export type BuildResult = {
   generation: string;
+  withheld: WithheldSkill[];
   files: GeneratedFile[];
   plugins: PluginSummary[];
   skipped: SkippedRole[];
@@ -216,22 +236,64 @@ async function readJsonOptional(filePath: string): Promise<unknown> {
   }
 }
 
+const pluginLibraries = [
+  "roles",
+  "prompts",
+  "skills",
+  "deliverables",
+  "stages",
+  "gates",
+  "resources",
+  "flows",
+] as const;
+
+/**
+ * Generated files must all come from one generation of the current contract;
+ * a mix of generations, or of legacy arrays and generated files, is refused.
+ */
+function checkGeneration(raw: Record<string, unknown>) {
+  const generations = new Set<unknown>();
+  let legacy = false;
+  for (const [library, value] of Object.entries(raw)) {
+    if (Array.isArray(value)) {
+      if (value.length) legacy = true;
+      continue;
+    }
+    const file = asRecord(value);
+    if (
+      !file ||
+      file.schemaVersion !== schemaVersion ||
+      file.library !== library ||
+      typeof file.generation !== "string" ||
+      !Array.isArray(file.rows)
+    )
+      throw Error(`${library}: invalid catalog file`);
+    generations.add(file.generation);
+  }
+  if (generations.size > 1 || (generations.size && legacy))
+    throw Error("Catalog files come from different generations");
+}
+
 export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
-  const [
-    rolesRaw,
-    promptsRaw,
-    skillsRaw,
-    deliverablesRaw,
-    stagesRaw,
-    gatesRaw,
-  ] = await Promise.all([
-    readJsonOptional(join(catalogDir, "roles.json")),
-    readJsonOptional(join(catalogDir, "prompts.json")),
-    readJsonOptional(join(catalogDir, "skills.json")),
-    readJsonOptional(join(catalogDir, "deliverables.json")),
-    readJsonOptional(join(catalogDir, "stages.json")),
-    readJsonOptional(join(catalogDir, "gates.json")),
-  ]);
+  const loaded = await Promise.all(
+    pluginLibraries.map(async (library) => {
+      const value = await readJsonOptional(join(catalogDir, `${library}.json`));
+      return [library, value] as const;
+    }),
+  );
+  const raw = Object.fromEntries(loaded) as Record<
+    (typeof pluginLibraries)[number],
+    unknown
+  >;
+  checkGeneration(raw);
+  const {
+    roles: rolesRaw,
+    prompts: promptsRaw,
+    skills: skillsRaw,
+    deliverables: deliverablesRaw,
+    stages: stagesRaw,
+    gates: gatesRaw,
+  } = raw;
 
   const roles: RoleItem[] = [];
   for (const item of parseRows(rolesRaw)) {
@@ -267,6 +329,7 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
     const title = props ? asString(props["名称"]) : asString(rec.title);
     const body = props ? asRawString(props["正文"]) : asRawString(rec.body);
     if (!id || !title || !body.trim()) continue;
+    if (props && isWithdrawn(undefined, asString(props["启用状态"]))) continue;
     const phaseRaw = props ? props["环节"] : rec.phase;
     prompts.push({
       id,
@@ -295,6 +358,12 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
     const id = canonicalId(asString(rec.id));
     const title = asString(rec.title);
     if (!id || !title) continue;
+    // Only generated rows carry a registration; a legacy row (or an old cache
+    // claiming one) is read with the id alone, so it never ships.
+    const meta = asRecord(raw.properties)
+      ? ((rec.skill as SkillMeta | undefined) ?? { id })
+      : { id };
+    if (isWithdrawn(meta.status, meta.enablement)) continue;
     const roleIds = asStringArray(rec.roleIds);
     const legacyRoleId = canonicalId(asString(rec.roleId));
     skills.push({
@@ -306,6 +375,7 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
       url: asString(rec.url),
       englishName: asString(rec.englishName),
       sourcePromptIds: asStringArray(rec.sourcePromptIds),
+      meta,
     });
   }
 
@@ -363,7 +433,35 @@ export async function loadOrgCatalog(catalogDir: string): Promise<OrgCatalog> {
     });
   }
 
-  return { roles, prompts, skills, deliverables, stages, gates };
+  const knownIds = [...pluginLibraries]
+    .filter((library) => library !== "skills" && library !== "prompts")
+    .flatMap((library) =>
+      parseRows(raw[library]).flatMap((row) => {
+        const rec = asRecord(row);
+        if (!rec) return [];
+        const props = asRecord(rec.properties);
+        if (
+          props &&
+          isWithdrawn(asString(props["状态"]), asString(props["启用状态"]))
+        )
+          return [];
+        const id = canonicalId(asString(rec.id));
+        return id ? [id] : [];
+      }),
+    );
+  return {
+    knownIds: [
+      ...knownIds,
+      ...prompts.map((p) => p.id),
+      ...skills.map((s) => s.id),
+    ],
+    roles,
+    prompts,
+    skills,
+    deliverables,
+    stages,
+    gates,
+  };
 }
 
 function toKebabAscii(input: string): string {
@@ -517,9 +615,15 @@ function renderAgentMarkdown(
   return `${parts.join("\n")}\n`;
 }
 
+/**
+ * A shipped skill is a read-only pointer to its 正本 (ADR-044): it never copies
+ * the procedure, so the plugin cannot become a second editable source. Source
+ * prompts ship as their own commands and are named here, not inlined.
+ */
 function renderSkillMarkdown(
   skillSlug: string,
   skill: SkillItem,
+  meta: SkillMeta,
   sourcePrompts: PromptItem[],
 ): string {
   // 用途 says what the skill does and when to use it, which is what the agent
@@ -534,15 +638,23 @@ function renderSkillMarkdown(
     `# ${skill.title}`,
   ];
   if (skill.body) parts.push("", skill.body);
-  for (const prompt of sourcePrompts) {
-    if (sourcePrompts.length > 1) parts.push("", `## ${prompt.title}`);
-    parts.push("", prompt.body.trimEnd());
-  }
-  if (!skill.body && sourcePrompts.length === 0)
-    parts.push("", "技能正文待补充。");
-  if (skill.url) {
-    parts.push("", `> Notion 源页面：${skill.url}`);
-  }
+  parts.push(
+    "",
+    `- 执行正本：${meta.canonical}`,
+    `- 版本：${meta.version}（已验证）`,
+  );
+  if (meta.invocation) parts.push(`- 调用句：${meta.invocation}`);
+  if (meta.dependencies?.length)
+    parts.push(`- 依赖：${meta.dependencies.join("；")}`);
+  if (sourcePrompts.length)
+    parts.push(
+      `- 来源提示词：${sourcePrompts.map((prompt) => prompt.title).join("；")}`,
+    );
+  parts.push(
+    "",
+    "> 本文件由 prompt-hub 生成，只读，不是正本；修改请到执行正本或 Notion 技能库。",
+  );
+  if (skill.url) parts.push(`> Notion 源页面：${skill.url}`);
   return `${parts.join("\n")}\n`;
 }
 
@@ -588,6 +700,28 @@ export function buildOrgPlugins(
 
   const stagesById = new Map(catalog.stages.map((s) => [s.id, s]));
   const promptsById = new Map(catalog.prompts.map((p) => [p.id, p]));
+  const knownIds = new Set(catalog.knownIds ?? []);
+  // Withheld skills are reported once, by ID, whatever role they belong to.
+  const withheld = new Map<string, WithheldSkill>();
+  const blocked = blockedSkills(
+    catalog.skills.map((s) => ({ id: s.id, refs: s.sourcePromptIds ?? [] })),
+    new Set(promptsById.keys()),
+  );
+  const shippable = (skill: SkillItem) => {
+    const meta = skill.meta ?? { id: skill.id };
+    const reasons: WithheldSkill["reasons"] = evaluateSkill(
+      meta,
+      null,
+    ).reasons.filter(
+      (reason) => reason !== "no-invocation" && reason !== "no-local-proof",
+    );
+    if (blocked.has(skill.id)) reasons.push("source-prompt-missing");
+    if ((meta.dependencyIds ?? []).some((id) => !knownIds.has(id)))
+      reasons.push("dependency-missing");
+    if (reasons.length)
+      withheld.set(skill.id, { id: skill.id, title: skill.title, reasons });
+    return reasons.length === 0;
+  };
   const fallbackNames = new Map<string, FallbackName>();
   const gatesByStageId = new Map(catalog.gates.map((g) => [g.stageId, g]));
 
@@ -638,15 +772,10 @@ export function buildOrgPlugins(
     }
 
     const roleSkills = catalog.skills
-      .filter((s) => s.roleIds.includes(role.id))
+      .filter((s) => s.roleIds.includes(role.id) && shippable(s))
       .sort((a, b) => compare(a.id, b.id));
-    // A prompt that is the procedure of one of this role's skills ships inside
-    // that skill, not again as a separate command.
-    const promptsInSkills = new Set(
-      roleSkills.flatMap((s) => s.sourcePromptIds ?? []),
-    );
     const rolePrompts = catalog.prompts
-      .filter((p) => p.roleIds.includes(role.id) && !promptsInSkills.has(p.id))
+      .filter((p) => p.roleIds.includes(role.id))
       .sort((a, b) => compare(a.id, b.id));
     const roleDeliverables = catalog.deliverables
       .filter((d) => d.roleId === role.id)
@@ -701,7 +830,12 @@ export function buildOrgPlugins(
         .sort((a, b) => compare(a.id, b.id));
       files.push({
         path: `${pluginRoot}/skills/${skillSlug}/SKILL.md`,
-        content: renderSkillMarkdown(skillSlug, skill, sourcePrompts),
+        content: renderSkillMarkdown(
+          skillSlug,
+          skill,
+          skill.meta!,
+          sourcePrompts,
+        ),
       });
     }
 
@@ -803,6 +937,7 @@ export function buildOrgPlugins(
 
   return {
     generation,
+    withheld: [...withheld.values()].sort((a, b) => compare(a.id, b.id)),
     files,
     plugins,
     skipped,

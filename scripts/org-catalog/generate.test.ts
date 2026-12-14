@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeCatalog } from "./generate";
-import { loadOrgCatalog } from "../org-plugins/generate";
-import { parseCatalog } from "../../src/org/catalog";
+import { buildOrgPlugins, loadOrgCatalog } from "../org-plugins/generate";
+import { parseCatalog, searchCatalog } from "../../src/org/catalog";
 import fixture from "./fixtures/snapshot.json";
 
 describe("Notion catalog generator", () => {
@@ -231,6 +231,276 @@ describe("Notion catalog generator", () => {
     expect(await readFile(message, "utf8")).toContain(
       `~ gates: 需求定义 · 出口门（批准者） (gate-${S1})`,
     );
+  });
+
+  describe("ADR-044 skill registration", () => {
+    const SKILL = "8e4b3f6d44444d5e9f6a000000000001";
+    const RESOURCE = "9f5c4a7e55554e6f8a7b000000000001";
+    const PROMPT = "c18dde0846e149479d8ae42ac3512774";
+    const LEGACY = "0123456789abcdef0123456789abcdef";
+    type Snapshot = {
+      libraries: Record<
+        string,
+        {
+          id: string;
+          properties: Record<string, unknown>;
+          pages: { id: string; properties: Record<string, unknown> }[];
+        }
+      >;
+    };
+    const textValue = (value: string) => ({
+      type: "rich_text",
+      rich_text: value ? [{ plain_text: value }] : [],
+    });
+    const selectValue = (value: string | null) => ({
+      type: "select",
+      select: value ? { name: value } : null,
+    });
+    const relationValue = (ids: string[]) => ({
+      type: "relation",
+      has_more: false,
+      relation: ids.map((id) => ({ id })),
+    });
+    /** The fixture with SkillMeta columns on skills and 启用状态 on prompts and resources. */
+    const registered = (
+      values: Record<string, string> = {},
+      sources: string[] = [],
+      deps: string[] = [],
+    ) => {
+      const snapshot = structuredClone(fixture) as unknown as Snapshot;
+      const skills = snapshot.libraries.skills;
+      for (const name of [
+        "正本",
+        "别名",
+        "调用句",
+        "依赖",
+        "验证版本",
+        "证据链接",
+        "旧 ID",
+      ])
+        skills.properties[name] = { type: "rich_text", rich_text: {} };
+      for (const name of ["层级", "来源", "启用状态"])
+        skills.properties[name] = { type: "select", select: {} };
+      skills.properties.来源提示词 = {
+        type: "relation",
+        relation: { data_source_id: snapshot.libraries.prompts.id },
+      };
+      skills.properties.依赖资源 = {
+        type: "relation",
+        relation: { data_source_id: snapshot.libraries.resources.id },
+      };
+      const page = skills.pages[0].properties;
+      const meta: Record<string, string> = {
+        层级: "高阶核心",
+        来源: "自建",
+        正本: "github.com/HuiW86/skills/adr",
+        别名: "ADR\n 写 ADR \n\nADR",
+        调用句: "/adr 记录这个决定",
+        依赖: "无",
+        验证版本: "V0.1",
+        证据链接: "https://example.invalid/evidence",
+        "旧 ID": "",
+        启用状态: "已启用",
+        ...values,
+      };
+      for (const [name, value] of Object.entries(meta))
+        page[name] = ["层级", "来源", "启用状态"].includes(name)
+          ? selectValue(value || null)
+          : textValue(value);
+      page.来源提示词 = relationValue(sources);
+      page.依赖资源 = relationValue(deps);
+      for (const library of ["prompts", "resources"]) {
+        snapshot.libraries[library].properties.启用状态 = {
+          type: "select",
+          select: {},
+        };
+        for (const row of snapshot.libraries[library].pages)
+          row.properties.启用状态 = selectValue(null);
+      }
+      return snapshot;
+    };
+    const generated = async (snapshot: unknown) => {
+      const dir = await mkdtemp(join(root, "run-"));
+      const message = join(dir, "message.txt");
+      await writeCatalog(snapshot, dir, message);
+      const files = await Promise.all(
+        [
+          "roles",
+          "prompts",
+          "stages",
+          "gates",
+          "deliverables",
+          "flows",
+          "skills",
+          "resources",
+        ].map((library) => read(library, dir)),
+      );
+      const rows = files.flatMap((file) =>
+        file.rows.map((row: object) => ({ ...row, kind: file.library })),
+      );
+      return {
+        dir,
+        rows,
+        skills: files[6].rows as {
+          id: string;
+          properties: Record<string, unknown>;
+        }[],
+        message: await readFile(message, "utf8"),
+      };
+    };
+
+    it("carries SkillMeta v1 into skills.json and Entry.skill, and regenerates identical bytes", async () => {
+      const snapshot = registered({}, [PROMPT], [RESOURCE]);
+      const first = await generated(snapshot);
+      const second = await generated(snapshot);
+      expect(await bytes(second.dir)).toEqual(await bytes(first.dir));
+      const entry = parseCatalog(first.rows).find((row) => row.id === SKILL);
+      expect(entry?.skill).toEqual({
+        id: SKILL,
+        version: "V0.1",
+        status: "可用",
+        enablement: "已启用",
+        tier: "高阶核心",
+        origin: "自建",
+        canonical: "github.com/HuiW86/skills/adr",
+        aliases: ["ADR", "写 ADR"],
+        invocation: "/adr 记录这个决定",
+        dependencyIds: [RESOURCE],
+        dependencies: ["无"],
+        verifiedVersion: "V0.1",
+        evidence: ["https://example.invalid/evidence"],
+      });
+      expect(entry?.body).toBe("给待定的技术选择，产出 ADR。");
+      // An alias finds the registration first.
+      expect(searchCatalog(parseCatalog(first.rows), "写 ADR")[0].id).toBe(
+        SKILL,
+      );
+      const plugins = buildOrgPlugins(
+        await loadOrgCatalog(join(first.dir, "catalog")),
+      );
+      expect(plugins.withheld).toEqual([]);
+    });
+
+    it("shows only the approved summary of a 待过滤 or legacy skill", async () => {
+      const { rows } = await generated(registered({ 启用状态: "待过滤" }));
+      const entry = parseCatalog(rows).find((row) => row.id === SKILL);
+      expect(entry?.skill).toEqual({
+        id: SKILL,
+        version: "V0.1",
+        status: "可用",
+        enablement: "待过滤",
+        tier: "高阶核心",
+        origin: "自建",
+        aliases: ["ADR", "写 ADR"],
+      });
+      expect(entry?.body).toBe("");
+      expect(entry?.summary).toBe("V0.1 · 可用");
+      const [legacy] = parseCatalog([
+        {
+          id: "old",
+          kind: "skills",
+          title: "旧技能",
+          body: "/old 调用",
+          summary: "V1 · 可用",
+        },
+      ]);
+      expect(legacy).toMatchObject({
+        body: "",
+        summary: "V1 · 可用",
+        skill: { id: "old" },
+      });
+    });
+
+    it.each([
+      ["the skill is withdrawn", () => registered({ 启用状态: "暂不启用" })],
+      [
+        "its 来源提示词 is withdrawn",
+        () => {
+          const snapshot = registered({}, [PROMPT]);
+          const prompt = snapshot.libraries.prompts.pages.find(
+            (page) => page.id.replace(/-/g, "") === PROMPT,
+          )!;
+          prompt.properties.启用状态 = selectValue("暂不启用");
+          return snapshot;
+        },
+      ],
+      [
+        "its 依赖资源 is withdrawn",
+        () => {
+          const snapshot = registered({}, [], [RESOURCE]);
+          snapshot.libraries.resources.pages[0].properties.启用状态 =
+            selectValue("已撤回");
+          return snapshot;
+        },
+      ],
+    ])(
+      "does not output a skill when %s, and says so in the change log",
+      async (_, make) => {
+        const snapshot = make();
+        // The first sync of the full catalog, then the one that withdraws.
+        const root2 = await mkdtemp(join(root, "seq-"));
+        await writeCatalog(registered({}, [PROMPT], [RESOURCE]), root2);
+        const message = join(root2, "message.txt");
+        await writeCatalog(snapshot, root2, message).catch((error) => {
+          // Dropping one of few rows trips the deletion limit; the old files stay.
+          expect(String(error)).toMatch(/deletion limit/);
+        });
+        const { skills, rows, message: log } = await generated(snapshot);
+        expect(skills.map((row) => row.id)).not.toContain(SKILL);
+        expect(parseCatalog(rows).some((row) => row.id === SKILL)).toBe(false);
+        expect(log).toMatch(/not output/);
+      },
+    );
+
+    it("drops a 依赖 line that repeats a 依赖资源 and lists it", async () => {
+      const { skills, message } = await generated(
+        registered({ 依赖: "Notion MCP\n本机 git" }, [], [RESOURCE]),
+      );
+      expect(skills[0].properties.依赖).toBe("本机 git");
+      expect(message).toContain('依赖 line "Notion MCP" duplicates 依赖资源');
+    });
+
+    it("keeps legacy IDs in history but refuses bad, shared or current-page legacy IDs", async () => {
+      const { skills } = await generated(
+        registered({
+          "旧 ID": `${LEGACY.slice(0, 8)}-${LEGACY.slice(8).toUpperCase()}`,
+        }),
+      );
+      expect(skills[0].properties["旧 ID"]).toBeDefined();
+      const ok = await generated(registered({ "旧 ID": LEGACY }));
+      expect(
+        parseCatalog(ok.rows).find((row) => row.id === SKILL)?.skill?.legacyIds,
+      ).toEqual([LEGACY]);
+      await expect(
+        writeCatalog(registered({ "旧 ID": "EDL" }), join(root, "bad")),
+      ).rejects.toThrow(/invalid field 旧 ID/);
+      await expect(
+        writeCatalog(registered({ "旧 ID": PROMPT }), join(root, "cur")),
+      ).rejects.toThrow(/current page ID/);
+      const shared = registered({ "旧 ID": LEGACY });
+      const second = structuredClone(shared.libraries.skills.pages[0]);
+      second.id = "8e4b3f6d-4444-4d5e-9f6a-000000000002";
+      shared.libraries.skills.pages.push(
+        second as (typeof shared.libraries.skills.pages)[number],
+      );
+      await expect(writeCatalog(shared, join(root, "shared"))).rejects.toThrow(
+        /also on skills/,
+      );
+    });
+
+    it("reads old snapshots without the new columns and lets nothing through", async () => {
+      const { rows } = await generated(fixture);
+      const entry = parseCatalog(rows).find((row) => row.id === SKILL);
+      expect(entry?.skill).toEqual({
+        id: SKILL,
+        version: "V0.1",
+        status: "可用",
+      });
+      const plugins = buildOrgPlugins(
+        await loadOrgCatalog(join(root, (await readdir(root))[0], "catalog")),
+      );
+      expect(plugins.withheld[0].reasons).toContain("not-enabled");
+    });
   });
 
   it("rejects broken RACI rows and unresolved relations in any library", async () => {
