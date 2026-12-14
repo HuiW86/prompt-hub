@@ -4,10 +4,11 @@ import {
   readdir,
   readFile,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeCatalog } from "./generate";
 import { buildOrgPlugins, loadOrgCatalog } from "../org-plugins/generate";
@@ -437,20 +438,423 @@ describe("Notion catalog generator", () => {
       "does not output a skill when %s, and says so in the change log",
       async (_, make) => {
         const snapshot = make();
-        // The first sync of the full catalog, then the one that withdraws.
+        // The first sync of the full catalog, then the one that withdraws:
+        // a withdrawal is not a missing row, so even 1 of 1 goes through.
         const root2 = await mkdtemp(join(root, "seq-"));
         await writeCatalog(registered({}, [PROMPT], [RESOURCE]), root2);
         const message = join(root2, "message.txt");
-        await writeCatalog(snapshot, root2, message).catch((error) => {
-          // Dropping one of few rows trips the deletion limit; the old files stay.
-          expect(String(error)).toMatch(/deletion limit/);
-        });
+        await expect(
+          writeCatalog(snapshot, root2, message),
+        ).resolves.toBeUndefined();
+        expect(
+          (await read("skills", root2)).rows.map(
+            (row: { id: string }) => row.id,
+          ),
+        ).not.toContain(SKILL);
+        expect(await readFile(message, "utf8")).toMatch(
+          new RegExp(
+            `- skills: .* \\(${SKILL}\\), (withdrawn|cites a withdrawn page)`,
+          ),
+        );
         const { skills, rows, message: log } = await generated(snapshot);
         expect(skills.map((row) => row.id)).not.toContain(SKILL);
         expect(parseCatalog(rows).some((row) => row.id === SKILL)).toBe(false);
         expect(log).toMatch(/not output/);
       },
     );
+
+    describe("deletion limit counts withdrawals apart from missing rows", () => {
+      const skillId = (n: number) =>
+        `8e4b3f6d44444d5e9f6a${String(n).padStart(12, "0")}`;
+      /** `registered(...)` with `count` skills: the fixture skill and copies. */
+      const many = (count: number, sources: string[] = []) => {
+        const snapshot = registered({}, sources);
+        const pages = snapshot.libraries.skills.pages;
+        for (let n = 2; n <= count; n++) {
+          const copy = structuredClone(pages[0]);
+          copy.id = skillId(n);
+          copy.properties.名称 = {
+            type: "title",
+            title: [{ plain_text: `技能 ${n}` }],
+          };
+          pages.push(copy);
+        }
+        return snapshot;
+      };
+      const page = (snapshot: Snapshot, library: string, id: string) =>
+        snapshot.libraries[library].pages.find(
+          (row) => row.id.replace(/-/g, "") === id,
+        )!;
+      const withdraw = (snapshot: Snapshot, library: string, id: string) => {
+        page(snapshot, library, id).properties.启用状态 =
+          selectValue("暂不启用");
+        return snapshot;
+      };
+      const drop = (snapshot: Snapshot, library: string, id: string) => {
+        const pages = snapshot.libraries[library].pages;
+        pages.splice(pages.indexOf(page(snapshot, library, id)), 1);
+        return snapshot;
+      };
+      const seeded = async (snapshot: unknown) => {
+        const dir = await mkdtemp(join(root, "seq-"));
+        await writeCatalog(snapshot, dir);
+        return dir;
+      };
+      const skillIds = async (dir: string) =>
+        (await read("skills", dir)).rows.map((row: { id: string }) => row.id);
+      /** Fails, and leaves the previous catalog byte for byte with no log or staging. */
+      const refused = async (dir: string, snapshot: unknown, error: RegExp) => {
+        const before = await bytes(dir);
+        const message = join(dir, "message.txt");
+        await expect(writeCatalog(snapshot, dir, message)).rejects.toThrow(
+          error,
+        );
+        expect(await bytes(dir)).toEqual(before);
+        expect(await readdir(dir)).toEqual(["catalog"]);
+      };
+
+      it("lets 1 of 3 withdrawn skills leave and keeps the other two", async () => {
+        const dir = await seeded(many(3));
+        const message = join(dir, "message.txt");
+        await writeCatalog(
+          withdraw(many(3), "skills", skillId(2)),
+          dir,
+          message,
+        );
+        expect(await skillIds(dir)).toEqual([SKILL, skillId(3)]);
+        expect(await readFile(message, "utf8")).toContain(
+          `- skills: 技能 2 (${skillId(2)}), withdrawn`,
+        );
+      });
+
+      it("lets a withdrawn prompt and the skills citing it leave, direct and indirect", async () => {
+        const dir = await seeded(many(3, [PROMPT]));
+        const message = join(dir, "message.txt");
+        await writeCatalog(
+          withdraw(many(3, [PROMPT]), "prompts", PROMPT),
+          dir,
+          message,
+        );
+        expect(await skillIds(dir)).toEqual([]);
+        const log = await readFile(message, "utf8");
+        expect(log).toContain(`(${PROMPT}), withdrawn`);
+        for (const id of [SKILL, skillId(2), skillId(3)])
+          expect(log).toContain(`(${id}), cites a withdrawn page`);
+      });
+
+      it("still limits missing rows beside a withdrawal, over the old rows that remain", async () => {
+        // 1 withdrawn + 1 missing of 3: the missing one is 1 of the 2 left.
+        let dir = await seeded(many(3));
+        await refused(
+          dir,
+          drop(withdraw(many(3), "skills", skillId(2)), "skills", skillId(3)),
+          /skills: deletion limit exceeded \(1\/2 rows missing .*; 1 withdrawn not counted\)/,
+        );
+        // 5 withdrawn + 2 missing of 10: 20% of all rows, but 40% of the 5 left.
+        const mixed = (missing: number) => {
+          const snapshot = many(10);
+          for (let n = 2; n <= 6; n++) withdraw(snapshot, "skills", skillId(n));
+          for (let n = 7; n < 7 + missing; n++)
+            drop(snapshot, "skills", skillId(n));
+          return snapshot;
+        };
+        dir = await seeded(many(10));
+        await refused(dir, mixed(2), /\(2\/5 rows missing/);
+        await writeCatalog(mixed(1), dir);
+        expect(await skillIds(dir)).toHaveLength(4);
+      });
+
+      it("counts a missing dependency as missing, not withdrawn", async () => {
+        const dir = await seeded(registered({}, [], [RESOURCE]));
+        // The page is gone while the skill still cites it: refused outright.
+        await refused(
+          dir,
+          drop(registered({}, [], [RESOURCE]), "resources", RESOURCE),
+          /unresolved 依赖资源 relation/,
+        );
+        // The page and the relation are gone: the resource is a missing row.
+        await refused(
+          dir,
+          drop(registered(), "resources", RESOURCE),
+          /resources: deletion limit exceeded \(1\/1 rows missing/,
+        );
+      });
+
+      it("does not count a skill whose relation to a withdrawn page is new", async () => {
+        const dir = await seeded(registered());
+        await refused(
+          dir,
+          withdraw(registered({}, [PROMPT]), "prompts", PROMPT),
+          /skills: deletion limit exceeded \(1\/1 rows missing/,
+        );
+        // The old relation's page is withdrawn too, but the skill now cites
+        // another one instead: the relation changed, so nothing is proven.
+        const OTHER = "31856ffea15941ac8acc9b885bd7af1a";
+        const moved = await seeded(registered({}, [PROMPT]));
+        const swapped = withdraw(
+          withdraw(registered({}, [OTHER]), "prompts", PROMPT),
+          "prompts",
+          OTHER,
+        );
+        await refused(
+          moved,
+          swapped,
+          /skills: deletion limit exceeded \(1\/1 rows missing/,
+        );
+      });
+
+      it("does not take a withdrawn page of another ID or another library as evidence", async () => {
+        const dir = await seeded(registered());
+        // Same name, new ID: the old row is simply missing.
+        const renamed = registered({ 启用状态: "暂不启用" });
+        renamed.libraries.skills.pages[0].id = skillId(9);
+        await refused(
+          dir,
+          renamed,
+          /skills: deletion limit exceeded \(1\/1 rows missing/,
+        );
+        // The prompt's ID reappears as a withdrawn resource page.
+        const moved = drop(registered(), "prompts", PROMPT);
+        const forged = structuredClone(moved.libraries.resources.pages[0]);
+        forged.id = PROMPT;
+        forged.properties.启用状态 = selectValue("已撤回");
+        moved.libraries.resources.pages.push(forged);
+        await refused(
+          dir,
+          moved,
+          /prompts: deletion limit exceeded \(1\/2 rows missing/,
+        );
+      });
+
+      describe("--withdrawal-plan (#106)", () => {
+        const OTHER = "31856ffea15941ac8acc9b885bd7af1a";
+        const libraries = [
+          "roles",
+          "prompts",
+          "stages",
+          "gates",
+          "deliverables",
+          "flows",
+          "skills",
+          "resources",
+        ];
+        const files = async (dir: string) =>
+          Object.fromEntries(
+            await Promise.all(
+              libraries.map(async (library) => [
+                library,
+                await read(library, dir),
+              ]),
+            ),
+          );
+        const planPath = () =>
+          join(root, `plan-${Math.random().toString(36).slice(2)}.json`);
+        /** Every file under catalog/, by name: also works when one is gone. */
+        const contents = async (dir: string) => {
+          const names = (await readdir(join(dir, "catalog"))).sort();
+          return Promise.all(
+            names.map(async (name) => [
+              name,
+              await readFile(join(dir, "catalog", name), "utf8"),
+            ]),
+          );
+        };
+        /** Like `refused`, and no plan is left at the plan path. */
+        const refusedWithPlan = async (
+          dir: string,
+          snapshot: unknown,
+          error: RegExp,
+        ) => {
+          const plan = planPath();
+          const before = await contents(dir);
+          await expect(
+            writeCatalog(snapshot, dir, join(dir, "message.txt"), plan),
+          ).rejects.toThrow(error);
+          expect(await contents(dir)).toEqual(before);
+          expect(await readdir(dir)).toEqual(["catalog"]);
+          await expect(readFile(plan)).rejects.toThrow(/ENOENT/);
+          expect(await partials()).toEqual([]);
+        };
+        /** Temporary plan files left beside the plans. */
+        const partials = async () =>
+          (await readdir(root)).filter((name) => name.endsWith(".partial"));
+
+        it("writes a normal plan when the sync goes through", async () => {
+          const dir = await seeded(many(3));
+          const plan = planPath();
+          await writeCatalog(
+            withdraw(many(3), "skills", skillId(2)),
+            dir,
+            undefined,
+            plan,
+          );
+          expect(JSON.parse(await readFile(plan, "utf8"))).toEqual({
+            schemaVersion: 1,
+            mode: "normal",
+            generation: (await read("skills", dir)).generation,
+          });
+        });
+
+        it("publishes only the withdrawals from the previous catalog when rows also go missing", async () => {
+          const dir = await seeded(many(3, [PROMPT]));
+          const old = await files(dir);
+          const snapshot = drop(
+            withdraw(many(4, [PROMPT]), "skills", skillId(2)),
+            "skills",
+            skillId(3),
+          );
+          // Skills that cite a prompt still in use stay.
+          // An edit and a new row in the same snapshot are not taken either.
+          snapshot.libraries.skills.pages[0].properties.用途 =
+            textValue("改过");
+          snapshot.libraries.prompts.pages[0].properties.什么时候用 =
+            textValue("改过");
+          const plan = planPath();
+          const message = join(root, "withdraw-message.txt");
+          await writeCatalog(snapshot, dir, message, plan);
+          const now = await files(dir);
+          const generation = now.skills.generation;
+          expect(JSON.parse(await readFile(plan, "utf8"))).toEqual({
+            schemaVersion: 1,
+            mode: "withdrawal-only",
+            previousGeneration: old.skills.generation,
+            generation,
+          });
+          expect(generation).not.toBe(old.skills.generation);
+          for (const library of libraries) {
+            expect(now[library].generation).toBe(generation);
+            expect(now[library].rows).toEqual(
+              library === "skills"
+                ? old.skills.rows.filter(
+                    (row: { id: string }) => row.id !== skillId(2),
+                  )
+                : old[library].rows,
+            );
+          }
+          const log = await readFile(message, "utf8");
+          expect(log).toMatch(/^chore\(catalog\): withdraw only\n/);
+          expect(log).toContain(`- skills: 技能 2 (${skillId(2)}), withdrawn`);
+          expect(log).toContain(
+            "! normal sync refused: skills: deletion limit",
+          );
+          expect(await readdir(dir)).toEqual(["catalog"]);
+        });
+
+        it("takes a withdrawn prompt and the skills its previous relations tie to it", async () => {
+          const dir = await seeded(many(3, [PROMPT]));
+          const old = await files(dir);
+          const snapshot = drop(
+            withdraw(many(3, [PROMPT]), "prompts", PROMPT),
+            "prompts",
+            OTHER,
+          );
+          const plan = planPath();
+          await writeCatalog(snapshot, dir, undefined, plan);
+          expect(JSON.parse(await readFile(plan, "utf8")).mode).toBe(
+            "withdrawal-only",
+          );
+          const now = await files(dir);
+          // The missing prompt stays as signed; the withdrawn one and its skills leave.
+          expect(now.prompts.rows).toEqual(
+            old.prompts.rows.filter((row: { id: string }) => row.id !== PROMPT),
+          );
+          expect(now.skills.rows).toEqual([]);
+        });
+
+        it("still refuses missing rows with no withdrawal, and leaves no plan", async () => {
+          const dir = await seeded(many(3));
+          await refusedWithPlan(
+            dir,
+            drop(many(3), "skills", skillId(3)),
+            /skills: deletion limit exceeded \(1\/3 rows missing/,
+          );
+          // A withdrawn page with no row in the previous catalog removes nothing.
+          const fresh = drop(many(3), "skills", skillId(3));
+          const added = structuredClone(fresh.libraries.skills.pages[0]);
+          added.id = skillId(8);
+          added.properties.启用状态 = selectValue("暂不启用");
+          fresh.libraries.skills.pages.push(added);
+          await refusedWithPlan(dir, fresh, /deletion limit exceeded/);
+        });
+
+        it("refuses a previous catalog that is not one intact generation", async () => {
+          const mixed = drop(
+            withdraw(many(3), "skills", skillId(2)),
+            "skills",
+            skillId(3),
+          );
+          const tampered = await seeded(many(3));
+          const path = join(tampered, "catalog", "roles.json");
+          await writeFile(
+            path,
+            (await readFile(path, "utf8")).replace("架构师", "架构师X"),
+          );
+          await refusedWithPlan(tampered, mixed, /not one intact generation/);
+          const partial = await seeded(many(3));
+          await rm(join(partial, "catalog", "flows.json"));
+          await refusedWithPlan(partial, mixed, /flows is not a complete/);
+        });
+
+        it("refuses a plan path inside the org repo before writing anything", async () => {
+          const dir = await seeded(many(3));
+          const before = await bytes(dir);
+          await expect(
+            writeCatalog(many(3), dir, undefined, join(dir, "plan.json")),
+          ).rejects.toThrow(/outside the org repo/);
+          await expect(
+            writeCatalog(many(3), dir, undefined, dir),
+          ).rejects.toThrow(/outside the org repo/);
+          expect(await bytes(dir)).toEqual(before);
+          expect(await readdir(dir)).toEqual(["catalog"]);
+        });
+
+        it("refuses paths that only look outside the repo, or reach it through a symlink", async () => {
+          const dir = await seeded(many(3));
+          const before = await bytes(dir);
+          const alias = join(root, "alias");
+          await symlink(dir, alias);
+          const catalogAlias = join(root, "catalog-alias");
+          await symlink(join(dir, "catalog"), catalogAlias);
+          for (const plan of [
+            join(dir, "..notes"),
+            join(alias, "plan.json"),
+            join(catalogAlias, "plan.json"),
+          ])
+            await expect(
+              writeCatalog(many(3), dir, undefined, plan),
+            ).rejects.toThrow(/outside the org repo/);
+          // The repo itself reached through the alias.
+          await expect(
+            writeCatalog(many(3), alias, undefined, join(dir, "p.json")),
+          ).rejects.toThrow(/outside the org repo/);
+          expect(await bytes(dir)).toEqual(before);
+          expect(await readdir(dir)).toEqual(["catalog"]);
+        });
+
+        it("never removes or replaces a file at or beside the plan path", async () => {
+          const dir = await seeded(many(3));
+          const before = await bytes(dir);
+          // An existing plan, file or dangling symlink, is refused and kept.
+          const kept = planPath();
+          await writeFile(kept, "keep");
+          const dangling = planPath();
+          await symlink(join(root, "nowhere"), dangling);
+          for (const plan of [kept, dangling])
+            await expect(
+              writeCatalog(many(3), dir, undefined, plan),
+            ).rejects.toThrow(/must name a new file/);
+          expect(await readFile(kept, "utf8")).toBe("keep");
+          expect(await bytes(dir)).toEqual(before);
+          // A file named like a fixed temporary path is left alone.
+          const plan = planPath();
+          await writeFile(`${plan}.partial`, "mine");
+          await writeCatalog(many(3), dir, undefined, plan);
+          expect(await readFile(`${plan}.partial`, "utf8")).toBe("mine");
+          expect(JSON.parse(await readFile(plan, "utf8")).mode).toBe("normal");
+          expect(await partials()).toEqual([`${basename(plan)}.partial`]);
+        });
+      });
+    });
 
     it("drops a 依赖 line that repeats a 依赖资源 and lists it", async () => {
       const { skills, message } = await generated(
