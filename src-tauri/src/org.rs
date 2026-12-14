@@ -1,5 +1,5 @@
 // Read the local checkout. The webview cannot supply a filesystem path.
-use crate::AppState;
+use crate::{skill_proof, AppState};
 use repo_core::catalog::{read_catalog, Catalog};
 use repo_write::org_usage::{self, UsageInput, UsageReport, UsageSurface};
 use tauri::{AppHandle, Emitter, Manager};
@@ -17,6 +17,20 @@ pub async fn org_catalog(
     tauri::async_runtime::spawn_blocking(move || read_catalog(&root, known_revision.as_deref()))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Names and versions of the skills installed under the configured skill
+/// roots, plus when the organization checkout last synced (M-02 I-04). Read
+/// off the main thread; nothing is executed, written or sent anywhere.
+#[tauri::command]
+pub async fn org_skill_inventory(app: AppHandle) -> Result<skill_proof::Inventory, String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let roots = skill_proof::configured_roots(&data)?;
+        Ok(skill_proof::scan(&roots, &data, &data.join("org")))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

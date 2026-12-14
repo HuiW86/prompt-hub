@@ -1,13 +1,25 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
+  link,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rename,
   rm,
+  unlink,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import {
   catalogFields,
   catalogLibraries,
@@ -16,10 +28,16 @@ import {
   record,
   schemaVersion,
   sourceLibraries,
+  validateLegacyIds,
   type CatalogLibrary,
   type FieldSpec,
   type SourceLibrary,
 } from "../../src/org/catalog-contract.ts";
+import {
+  blockedSkills,
+  isWithdrawn,
+  lines,
+} from "../../src/org/skill-policy.ts";
 export { phases } from "../../src/org/catalog-contract.ts";
 
 type CatalogRow = {
@@ -175,7 +193,151 @@ function raciByRole(rows: CatalogRow[]) {
   return byRole;
 }
 
+/** Libraries whose rows can be taken; a withdrawn row there is not output. */
+const withdrawable = ["prompts", "skills", "resources"] as const;
+type Withdrawable = (typeof withdrawable)[number];
+/** Skill relations whose withdrawn target withdraws the skill, by target library. */
+const cascadeFields = { 来源提示词: "prompts", 依赖资源: "resources" } as const;
+type CascadeField = keyof typeof cascadeFields;
+
+/**
+ * Status evidence for rows this generation leaves out on purpose. `direct`:
+ * pages of that library whose own 状态 or 启用状态 withdraws them. `cascaded`:
+ * skills left out only because a relation names a directly withdrawn page,
+ * with the relations they carry in this snapshot.
+ */
+type Withdrawals = {
+  direct: Record<Withdrawable, Set<string>>;
+  cascaded: Map<string, Record<CascadeField, string[]>>;
+};
+
+/**
+ * ADR-044 withdrawal and reference rules over generated rows. Returns notes
+ * for the change log (dropped rows, duplicate 依赖 lines) and the withdrawal
+ * evidence the deletion limit may exempt.
+ */
+function applySkillPolicy(rows: CatalogRows) {
+  const notes: string[] = [];
+  const withdrawals: Withdrawals = {
+    direct: { prompts: new Set(), skills: new Set(), resources: new Set() },
+    cascaded: new Map(),
+  };
+  const title = (row: CatalogRow) => String(row.properties.名称);
+  for (const library of withdrawable)
+    rows[library] = rows[library].filter((row) => {
+      const withdrawn = isWithdrawn(
+        row.properties.状态 as string | undefined,
+        row.properties.启用状态 as string | undefined,
+      );
+      if (withdrawn) {
+        withdrawals.direct[library].add(row.id);
+        notes.push(
+          `! ${library}: ${title(row)} (${row.id}) withdrawn, not output`,
+        );
+      }
+      return !withdrawn;
+    });
+  const relations = (row: CatalogRow) =>
+    Object.fromEntries(
+      Object.keys(cascadeFields).map((field) => [
+        field,
+        (row.properties[field] as string[] | undefined) ?? [],
+      ]),
+    ) as Record<CascadeField, string[]>;
+  const refs = (row: CatalogRow) => [
+    ...((row.properties.来源提示词 as string[] | undefined) ?? []),
+    ...((row.properties.依赖资源 as string[] | undefined) ?? []),
+  ];
+  // A skill citing a withdrawn skill is withdrawn too, so repeat to a fixpoint.
+  for (;;) {
+    const blocked = blockedSkills(
+      rows.skills.map((row) => ({ id: row.id, refs: refs(row) })),
+      new Set(sourceLibrariesOutput(rows).map((row) => row.id)),
+    );
+    if (!blocked.size) break;
+    rows.skills = rows.skills.filter((row) => {
+      if (blocked.has(row.id)) {
+        withdrawals.cascaded.set(row.id, relations(row));
+        notes.push(
+          `! skills: ${title(row)} (${row.id}) cites withdrawn 来源提示词 or 依赖资源, not output`,
+        );
+      }
+      return !blocked.has(row.id);
+    });
+  }
+  // ADR-044 §5.2 rule 7: a 依赖 line naming a 依赖资源 target is a duplicate.
+  const names = new Map(
+    sourceLibrariesOutput(rows).map((row) => [row.id, title(row)]),
+  );
+  for (const row of rows.skills) {
+    const text = row.properties.依赖;
+    if (typeof text !== "string") continue;
+    const related = new Set(
+      ((row.properties.依赖资源 as string[] | undefined) ?? []).map(
+        (id) => names.get(id) ?? "",
+      ),
+    );
+    const kept = lines(text).filter((line) => {
+      if (!related.has(line)) return true;
+      notes.push(
+        `! skills: ${title(row)} (${row.id}) 依赖 line "${line}" duplicates 依赖资源; delete it in Notion`,
+      );
+      return false;
+    });
+    row.properties.依赖 = kept.join("\n");
+  }
+  validateLegacyIds(
+    new Set(sourceLibrariesOutput(rows).map((row) => row.id)),
+    rows.skills.map((row) => catalogRow("skills", row)),
+  );
+  return { notes, withdrawals };
+}
+
+/**
+ * Why a row of the previous catalog may leave without counting against the
+ * deletion limit, or undefined when nothing proves it was withdrawn. Only a
+ * page of the same library with the same ID and a withdrawing status proves a
+ * withdrawal; a missing page never does. A skill left out for a withdrawn
+ * relation counts only when the previous catalog already carried that same
+ * relation and this snapshot still does.
+ */
+function withdrawalProof(
+  withdrawals: Withdrawals,
+  library: CatalogLibrary,
+  id: string,
+  before: Record<string, unknown> | undefined,
+) {
+  if ((withdrawable as readonly string[]).includes(library))
+    if (withdrawals.direct[library as Withdrawable].has(id)) return "withdrawn";
+  const now = library === "skills" && withdrawals.cascaded.get(id);
+  if (!now || !before) return undefined;
+  for (const [field, target] of Object.entries(cascadeFields) as [
+    CascadeField,
+    Withdrawable,
+  ][]) {
+    const old = before[field];
+    if (
+      Array.isArray(old) &&
+      old.some(
+        (ref) =>
+          typeof ref === "string" &&
+          now[field].includes(ref) &&
+          withdrawals.direct[target].has(ref),
+      )
+    )
+      return "cites a withdrawn page";
+  }
+  return undefined;
+}
+
+const sourceLibrariesOutput = (rows: CatalogRows) =>
+  catalogLibraries.flatMap((library) => rows[library]);
+
 export function generateCatalog(snapshot: unknown): CatalogRows {
+  return buildCatalog(snapshot).rows;
+}
+
+function buildCatalog(snapshot: unknown) {
   const source = readSources(snapshot);
   const pick = (row: CatalogRow, library: CatalogLibrary) => {
     const names = Object.keys(
@@ -244,7 +406,8 @@ export function generateCatalog(snapshot: unknown): CatalogRows {
     rows[library].sort((left, right) => compare(left.id, right.id));
     for (const row of rows[library]) catalogRow(library, row);
   }
-  return rows;
+  const { notes, withdrawals } = applySkillPolicy(rows);
+  return { rows, notes, withdrawals };
 }
 
 /** Previous rows by ID with a title for the change log; accepts the pre-contract arrays. */
@@ -262,7 +425,12 @@ async function previousRows(root: string, library: CatalogLibrary) {
       const row = record(value);
       if (typeof row?.id !== "string" || typeof row.title !== "string")
         throw Error(`${library}: invalid previous catalog file`);
-      return { id: row.id, title: row.title, json: "" };
+      return {
+        id: row.id,
+        title: row.title,
+        json: "",
+        properties: undefined,
+      };
     });
   const file = record(parsed);
   if (
@@ -273,37 +441,98 @@ async function previousRows(root: string, library: CatalogLibrary) {
     throw Error(`${library}: invalid previous catalog file`);
   return file.rows.map((row) => {
     const fields = catalogRow(library, row);
-    return { id: fields.id, title: fields.title, json: json(row) };
+    return {
+      id: fields.id,
+      title: fields.title,
+      json: json(row),
+      properties: record(record(row)?.properties),
+    };
   });
 }
 
+/** The normal sync would drop rows nothing proves were withdrawn. */
+class DeletionLimitError extends Error {}
+
+/**
+ * Writes the catalog from a Notion snapshot. Without `withdrawalPlan` this is
+ * the normal sync: any deletion limit failure refuses the whole run. With it,
+ * the outcome is also written there as JSON outside the org repo, and a run
+ * the deletion limit refuses may instead publish the previous complete
+ * catalog minus only the rows this snapshot proves were withdrawn (#106).
+ */
 export async function writeCatalog(
   snapshot: unknown,
   root: string,
   commitMessage?: string,
+  withdrawalPlan?: string,
 ) {
-  const rows = generateCatalog(snapshot);
+  if (withdrawalPlan) await checkPlanPath(withdrawalPlan, root);
+  const { rows, notes, withdrawals } = buildCatalog(snapshot);
   const changes: string[] = [];
-  for (const library of catalogLibraries) {
-    const previous = await previousRows(root, library);
-    const old = new Map(previous.map((row) => [row.id, row]));
-    const next = new Set(rows[library].map((row) => row.id));
-    const removed = previous.filter((row) => !next.has(row.id));
-    if (removed.length > previous.length / 5)
-      throw Error(
-        `${library}: deletion limit exceeded (${removed.length}/${previous.length}, max 20%)`,
-      );
-    for (const row of removed)
-      changes.push(`- ${library}: ${row.title} (${row.id})`);
-    for (const row of rows[library]) {
-      const before = old.get(row.id);
-      if (!before || before.json !== json(row))
-        changes.push(
-          `${before ? "~" : "+"} ${library}: ${catalogRow(library, row).title} (${row.id})`,
+  try {
+    for (const library of catalogLibraries) {
+      const previous = await previousRows(root, library);
+      const old = new Map(previous.map((row) => [row.id, row]));
+      const next = new Set(rows[library].map((row) => row.id));
+      const removed = previous
+        .filter((row) => !next.has(row.id))
+        .map((row) => ({
+          ...row,
+          proof: withdrawalProof(withdrawals, library, row.id, row.properties),
+        }));
+      // Withdrawn rows leave freely; every other missing row is counted against
+      // the old rows that remain, so withdrawals never widen the allowance.
+      const missing = removed.filter((row) => !row.proof).length;
+      const remaining = previous.length - (removed.length - missing);
+      if (missing > remaining / 5)
+        throw new DeletionLimitError(
+          `${library}: deletion limit exceeded (${missing}/${remaining} rows missing without withdrawal evidence, max 20%; ${removed.length - missing} withdrawn not counted)`,
         );
+      for (const row of removed)
+        changes.push(
+          `- ${library}: ${row.title} (${row.id})${row.proof ? `, ${row.proof}` : ""}`,
+        );
+      for (const row of rows[library]) {
+        const before = old.get(row.id);
+        if (!before || before.json !== json(row))
+          changes.push(
+            `${before ? "~" : "+"} ${library}: ${catalogRow(library, row).title} (${row.id})`,
+          );
+      }
     }
+  } catch (error) {
+    if (!withdrawalPlan || !(error instanceof DeletionLimitError)) throw error;
+    return withdrawOnly(
+      root,
+      withdrawals,
+      error,
+      commitMessage,
+      withdrawalPlan,
+    );
   }
+  const generation = await publish(
+    root,
+    rows,
+    "sync Notion",
+    [...changes, ...notes],
+    commitMessage,
+  );
+  if (withdrawalPlan)
+    await writePlan(withdrawalPlan, {
+      schemaVersion: 1,
+      mode: "normal",
+      generation,
+    });
+}
 
+/** Stages every library, then moves them over the catalog; returns the generation. */
+async function publish(
+  root: string,
+  rows: Record<CatalogLibrary, unknown[]>,
+  subject: string,
+  lines: string[],
+  commitMessage?: string,
+) {
   const generation = createHash("sha256").update(json(rows)).digest("hex");
   await mkdir(root, { recursive: true });
   const staged = await mkdtemp(join(root, ".catalog-"));
@@ -322,7 +551,7 @@ export async function writeCatalog(
     if (commitMessage)
       await writeFile(
         commitMessage,
-        `chore(catalog): sync Notion\n\n${changes.join("\n")}\n`,
+        `chore(catalog): ${subject}\n\n${lines.join("\n")}\n`,
       );
     const catalog = join(root, "catalog");
     await mkdir(catalog, { recursive: true });
@@ -334,4 +563,183 @@ export async function writeCatalog(
   } finally {
     await rm(staged, { recursive: true, force: true });
   }
+  return generation;
+}
+
+type Plan =
+  | { schemaVersion: 1; mode: "normal"; generation: string }
+  | {
+      schemaVersion: 1;
+      mode: "withdrawal-only";
+      previousGeneration: string;
+      generation: string;
+    };
+
+/** The path with every existing ancestor resolved through symlinks. */
+async function realPath(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch (error) {
+    const parent = dirname(path);
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || parent === path)
+      throw error;
+    return join(await realPath(parent), basename(path));
+  }
+}
+
+const inside = (root: string, path: string) => {
+  const rest = relative(root, path);
+  return (
+    !rest ||
+    (rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest))
+  );
+};
+
+/**
+ * The plan must be a new file outside the org repo, also once symlinks are
+ * resolved: an existing file there is never removed or replaced, so a plan
+ * left at that path can only come from a run that succeeded.
+ */
+async function checkPlanPath(plan: string, root: string) {
+  if (
+    inside(resolve(root), resolve(plan)) ||
+    inside(await realPath(resolve(root)), await realPath(resolve(plan)))
+  )
+    throw Error("--withdrawal-plan must be outside the org repo");
+  const existing = await lstat(plan).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (existing) throw Error("--withdrawal-plan must name a new file");
+}
+
+/**
+ * Written last, so it names only a catalog already in place: through a
+ * temporary file of its own, created exclusively, then linked to the plan
+ * path, which fails rather than replace a file that appeared meanwhile.
+ */
+async function writePlan(plan: string, data: Plan) {
+  const partial = join(
+    dirname(plan),
+    `.${basename(plan)}.${randomUUID()}.partial`,
+  );
+  await writeFile(partial, json(data), { flag: "wx" });
+  try {
+    await link(partial, plan);
+  } finally {
+    await unlink(partial);
+  }
+}
+
+/**
+ * The previous catalog, all eight libraries of one generation whose rows
+ * still hash to it: anything else is not the catalog that was signed.
+ */
+async function previousCatalog(root: string) {
+  const rows = {} as Record<CatalogLibrary, unknown[]>;
+  const generations = new Set<unknown>();
+  for (const library of catalogLibraries) {
+    let file: Record<string, unknown> | undefined;
+    try {
+      file = record(
+        JSON.parse(
+          await readFile(join(root, "catalog", `${library}.json`), "utf8"),
+        ),
+      );
+    } catch {
+      file = undefined;
+    }
+    if (
+      file?.schemaVersion !== schemaVersion ||
+      file.library !== library ||
+      typeof file.generation !== "string" ||
+      !Array.isArray(file.rows)
+    )
+      throw Error(
+        `withdrawal-only: ${library} is not a complete previous catalog`,
+      );
+    for (const row of file.rows) catalogRow(library, row);
+    generations.add(file.generation);
+    rows[library] = file.rows;
+  }
+  const [generation] = generations;
+  if (
+    generations.size !== 1 ||
+    createHash("sha256").update(json(rows)).digest("hex") !== generation
+  )
+    throw Error(
+      "withdrawal-only: previous catalog is not one intact generation",
+    );
+  return { generation: generation as string, rows };
+}
+
+/**
+ * The previous catalog minus the rows this snapshot proves were withdrawn:
+ * a withdrawn page of the same library and ID, or a skill whose previous
+ * 来源提示词 / 依赖资源 names such a page. Nothing is added or edited, and a
+ * row that is only missing stays as it was signed.
+ */
+async function withdrawOnly(
+  root: string,
+  withdrawals: Withdrawals,
+  refused: DeletionLimitError,
+  commitMessage: string | undefined,
+  plan: string,
+) {
+  const previous = await previousCatalog(root);
+  const changes: string[] = [];
+  const rows = {} as Record<CatalogLibrary, unknown[]>;
+  for (const library of catalogLibraries)
+    rows[library] = previous.rows[library].filter((value) => {
+      const row = catalogRow(library, value);
+      const proof = withdrawnBefore(
+        withdrawals,
+        library,
+        row.id,
+        record(record(value)?.properties),
+      );
+      if (proof)
+        changes.push(`- ${library}: ${row.title} (${row.id}), ${proof}`);
+      return !proof;
+    });
+  if (!changes.length) throw refused;
+  const generation = await publish(
+    root,
+    rows,
+    "withdraw only",
+    [...changes, `! normal sync refused: ${refused.message}`],
+    commitMessage,
+  );
+  await writePlan(plan, {
+    schemaVersion: 1,
+    mode: "withdrawal-only",
+    previousGeneration: previous.generation,
+    generation,
+  });
+}
+
+/** Withdrawal evidence for a previous row, judged on its previous relations only. */
+function withdrawnBefore(
+  withdrawals: Withdrawals,
+  library: CatalogLibrary,
+  id: string,
+  before: Record<string, unknown> | undefined,
+) {
+  if ((withdrawable as readonly string[]).includes(library))
+    if (withdrawals.direct[library as Withdrawable].has(id)) return "withdrawn";
+  if (library !== "skills" || !before) return undefined;
+  for (const [field, target] of Object.entries(cascadeFields) as [
+    CascadeField,
+    Withdrawable,
+  ][]) {
+    const old = before[field];
+    if (
+      Array.isArray(old) &&
+      old.some(
+        (ref) => typeof ref === "string" && withdrawals.direct[target].has(ref),
+      )
+    )
+      return "cites a withdrawn page";
+  }
+  return undefined;
 }

@@ -13,6 +13,7 @@ mod hotkey;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
 mod org;
+mod skill_proof;
 
 struct AppState {
     conn: Mutex<rusqlite::Connection>,
@@ -395,6 +396,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             org::org_catalog,
+            org::org_skill_inventory,
             org::org_usage_report,
             org::org_record_usage,
             org::open_org_library,

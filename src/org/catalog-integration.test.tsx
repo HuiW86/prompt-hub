@@ -24,6 +24,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 describe("organization UI with the generated Notion catalog", () => {
   let root: string;
   let rows: unknown[];
+  let skillRows: unknown[];
   const copy = vi.fn(async () => {});
   const fullBody = "  根据【需求规格】输出：\n1. 约束\n2. 验收依据\n";
   const promptId = "c18dde0846e149479d8ae42ac3512774";
@@ -39,6 +40,10 @@ describe("organization UI with the generated Notion catalog", () => {
       );
       for (const row of file.rows) rows.push({ ...row, kind });
     }
+    const skills = JSON.parse(
+      await readFile(join(root, "catalog", "skills.json"), "utf8"),
+    );
+    skillRows = skills.rows.map((row: object) => ({ ...row, kind: "skills" }));
   });
   afterAll(() => rm(root, { recursive: true, force: true }));
   beforeEach(() => {
@@ -49,7 +54,8 @@ describe("organization UI with the generated Notion catalog", () => {
       value: { writeText: copy },
     });
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === "org_catalog") return { revision: "fixture", rows };
+      if (command === "org_catalog")
+        return { revision: "fixture", rows: [...rows, ...skillRows] };
       if (command === "org_record_usage" && "input" in (args ?? {})) {
         const input = (args as { input: { type: string } }).input;
         if (input.type === "copy") newCopies++;
@@ -141,5 +147,20 @@ describe("organization UI with the generated Notion catalog", () => {
       input: { type: "search_miss", query: "回滚复盘" },
     });
     expect(copy).not.toHaveBeenCalled();
+  });
+
+  it("never copies a generated skill's 用途: without a registration it shows only its summary", async () => {
+    render(<Hud />);
+    const field = screen.getByLabelText("搜索组织目录");
+    await screen.findByRole("option", { name: /架构决策记录/ });
+    fireEvent.change(field, { target: { value: "架构决策记录" } });
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("架构决策记录");
+    expect(screen.queryByText("给待定的技术选择，产出 ADR。")).toBeNull();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "不能复制调用句：未启用",
+    );
+    expect(copy).not.toHaveBeenCalled();
+    expect(newCopies).toBe(0);
   });
 });

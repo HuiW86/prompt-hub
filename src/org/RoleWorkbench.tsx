@@ -1,8 +1,9 @@
 import { useEffect, useState, type Ref } from "react";
 import { ArrowLeft } from "lucide-react";
 import { labels, phases, type Entry, type Kind } from "./catalog";
-import { EntryRow, NotionButton, Reader } from "./Entry";
-import { copiesBody, metaLine } from "./kinds";
+import { EntryRow, NotionButton, Reader, SkillFacts } from "./Entry";
+import { copyName, metaLine, readerCopies, rowCopies } from "./kinds";
+import type { SkillDecision } from "./skill-policy";
 import { useHoverIntent } from "./useHoverIntent";
 
 const marks: Record<string, string> = {
@@ -29,6 +30,7 @@ export function RoleWorkbench({
   back,
   backRef,
   counts,
+  decide,
   copiedId,
   copy,
   openNotion,
@@ -41,6 +43,8 @@ export function RoleWorkbench({
   back?: () => void;
   backRef: Ref<HTMLButtonElement>;
   counts: Map<string, { count: number }>;
+  /** The skill policy for one entry; null for anything but a skill. */
+  decide: (entry: Entry) => SkillDecision | null;
   copiedId: string;
   copy: (entry: Entry) => void;
   openNotion: (entry: Entry) => void;
@@ -82,8 +86,9 @@ export function RoleWorkbench({
       active={previewed?.id === entry.id}
       copied={copiedId === entry.id}
       select={() => setPreviewId(entry.id)}
-      // Enter copies assets, as everywhere; structure only shows in the reader.
-      copy={copiesBody(entry) ? () => copy(entry) : undefined}
+      // Enter copies assets, as everywhere; structure only shows in the
+      // reader; a skill copies its 调用句 only once it is checked.
+      copy={rowCopies(entry, decide(entry)) ? () => copy(entry) : undefined}
       hover={hover(entry.id)}
       {...props}
     />
@@ -212,9 +217,20 @@ export function RoleWorkbench({
               : metaLine(previewed, noRoles, counts.get(previewed.id)?.count)
           }
           copied={copiedId === previewed.id}
-          copy={() => copy(previewed)}
+          copy={
+            readerCopies(previewed, decide(previewed))
+              ? () => copy(previewed)
+              : undefined
+          }
+          copyName={copyName(previewed)}
           openNotion={() => openNotion(previewed)}
-        />
+        >
+          <SkillFacts
+            entry={previewed}
+            decision={decide(previewed)}
+            entries={entries}
+          />
+        </Reader>
       ) : (
         <div className="reader" />
       )}

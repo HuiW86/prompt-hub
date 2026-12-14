@@ -25,12 +25,57 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # Fails before any network call or write and prints only missing names.
+      - name: Check sync prerequisites
+        env:
+          ORG_REPO_TOKEN: ${{ secrets.ORG_REPO_TOKEN }}
+          ORG_CATALOG_SIGNING_KEY: ${{ secrets.ORG_CATALOG_SIGNING_KEY }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_ROLES_DATA_SOURCE_ID: ${{ vars.NOTION_ROLES_DATA_SOURCE_ID }}
+          NOTION_PROMPTS_DATA_SOURCE_ID: ${{ vars.NOTION_PROMPTS_DATA_SOURCE_ID }}
+          NOTION_STAGES_DATA_SOURCE_ID: ${{ vars.NOTION_STAGES_DATA_SOURCE_ID }}
+          NOTION_DELIVERABLES_DATA_SOURCE_ID: ${{ vars.NOTION_DELIVERABLES_DATA_SOURCE_ID }}
+          NOTION_FLOWS_DATA_SOURCE_ID: ${{ vars.NOTION_FLOWS_DATA_SOURCE_ID }}
+          NOTION_SKILLS_DATA_SOURCE_ID: ${{ vars.NOTION_SKILLS_DATA_SOURCE_ID }}
+          NOTION_RESOURCES_DATA_SOURCE_ID: ${{ vars.NOTION_RESOURCES_DATA_SOURCE_ID }}
+          NOTION_RACI_DATA_SOURCE_ID: ${{ vars.NOTION_RACI_DATA_SOURCE_ID }}
+        run: node scripts/org-catalog/preflight.ts --env
+      # The withdrawal-only path (scripts/org-catalog/withdrawal-only.md) is off
+      # unless the repository variable is exactly "enabled"; unset or "disabled"
+      # keeps the original commands. Any other value fails here, before any
+      # network call. When on, generate and publish share one plan path that is
+      # new to this run attempt and lies outside the org repo.
+      - name: Choose the withdrawal plan
+        id: plan
+        env:
+          ORG_CATALOG_WITHDRAWAL_PLAN: ${{ vars.ORG_CATALOG_WITHDRAWAL_PLAN }}
+        run: |
+          case "$ORG_CATALOG_WITHDRAWAL_PLAN" in
+            "" | disabled)
+              echo "Withdrawal-only path: off"
+              ;;
+            enabled)
+              plan="$RUNNER_TEMP/org-catalog-plan-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+              if [ -e "$plan" ] || [ -L "$plan" ]; then
+                echo "::error::A withdrawal plan already exists at the new path; refusing to reuse it"
+                exit 1
+              fi
+              printf 'path=%s\n' "$plan" >> "$GITHUB_OUTPUT"
+              echo "Withdrawal-only path: on"
+              ;;
+            *)
+              echo "::error::ORG_CATALOG_WITHDRAWAL_PLAN must be unset, disabled or enabled"
+              exit 1
+              ;;
+          esac
       - run: pnpm install --frozen-lockfile
       - name: Verify the destination repository is private
         id: destination
         env:
           GH_TOKEN: ${{ secrets.ORG_REPO_TOKEN }}
         run: |
+          visibility=$(gh api repos/HuiW86/prompt-hub-org --jq '.visibility')
+          node scripts/org-catalog/preflight.ts --visibility "$visibility"
           branch=$(gh api repos/HuiW86/prompt-hub-org --jq 'select(.visibility == "private") | .default_branch')
           test -n "$branch"
           printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
@@ -40,6 +85,8 @@ jobs:
           ref: ${{ steps.destination.outputs.branch }}
           token: ${{ secrets.ORG_REPO_TOKEN }}
           path: org-output
+      - name: Check the existing catalog
+        run: node scripts/org-catalog/preflight.ts --org-repo org-output
       - name: Generate the catalog
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
@@ -51,15 +98,54 @@ jobs:
           NOTION_SKILLS_DATA_SOURCE_ID: ${{ vars.NOTION_SKILLS_DATA_SOURCE_ID }}
           NOTION_RESOURCES_DATA_SOURCE_ID: ${{ vars.NOTION_RESOURCES_DATA_SOURCE_ID }}
           NOTION_RACI_DATA_SOURCE_ID: ${{ vars.NOTION_RACI_DATA_SOURCE_ID }}
-        run: pnpm org:catalog --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message"
-      - name: Publish changes
-        working-directory: org-output
+          ORG_CATALOG_WITHDRAWAL_PLAN: ${{ vars.ORG_CATALOG_WITHDRAWAL_PLAN }}
+          WITHDRAWAL_PLAN: ${{ steps.plan.outputs.path }}
+        # The switch and the plan path must agree; an "enabled" run without a
+        # path never falls back to the original commands.
         run: |
-          git add -- catalog/
-          if git diff --cached --quiet; then
-            exit 0
+          if [ "$ORG_CATALOG_WITHDRAWAL_PLAN" = enabled ]; then
+            if [ -z "$WITHDRAWAL_PLAN" ]; then
+              echo "::error::The withdrawal-only path is on but has no plan path; refusing to generate"
+              exit 1
+            fi
+            pnpm org:catalog --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message" --withdrawal-plan "$WITHDRAWAL_PLAN"
+          else
+            if [ -n "$WITHDRAWAL_PLAN" ]; then
+              echo "::error::The withdrawal-only path is off but a plan path is set; refusing to generate"
+              exit 1
+            fi
+            pnpm org:catalog --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message"
           fi
-          git -c user.name='github-actions[bot]' \
-            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --quiet --cleanup=verbatim -F "$RUNNER_TEMP/org-catalog-message"
-          git push
+      - name: Verify the generated catalog
+        run: node scripts/org-catalog/preflight.ts --output org-output
+      # Commits the catalog with a freshly signed publish marker on every
+      # successful run, even when no row changed, so local pulls can tell a new
+      # upstream success from an old one. Any failure above skips this step.
+      # A withdrawal-only plan instead signs a withdrawal marker that keeps the
+      # previous publish time, so it never extends how long clients trust it.
+      - name: Publish changes
+        env:
+          ORG_CATALOG_SIGNING_KEY: ${{ secrets.ORG_CATALOG_SIGNING_KEY }}
+          ORG_CATALOG_WITHDRAWAL_PLAN: ${{ vars.ORG_CATALOG_WITHDRAWAL_PLAN }}
+          WITHDRAWAL_PLAN: ${{ steps.plan.outputs.path }}
+        # When on, a missing plan path or plan file stops the run: it never
+        # falls back to the original, unchecked normal publish.
+        run: |
+          if [ "$ORG_CATALOG_WITHDRAWAL_PLAN" = enabled ]; then
+            if [ -z "$WITHDRAWAL_PLAN" ]; then
+              echo "::error::The withdrawal-only path is on but has no plan path; the catalog was not published"
+              exit 1
+            fi
+            if [ ! -f "$WITHDRAWAL_PLAN" ] || [ -L "$WITHDRAWAL_PLAN" ]; then
+              echo "::error::The generator wrote no withdrawal plan; the catalog was not published"
+              exit 1
+            fi
+            node scripts/org-catalog/publish.ts --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message" --withdrawal-plan "$WITHDRAWAL_PLAN"
+          else
+            if [ -n "$WITHDRAWAL_PLAN" ]; then
+              echo "::error::The withdrawal-only path is off but a plan path is set; the catalog was not published"
+              exit 1
+            fi
+            node scripts/org-catalog/publish.ts --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message"
+          fi
+          git -C org-output push

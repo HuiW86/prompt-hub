@@ -81,6 +81,25 @@ const rows = [
     url: "https://example.com/c4",
   },
   {
+    // A generated, enabled and verified skill (ADR-044): its 用途 is shown.
+    id: "8e4b3f6d44444d5e9f6a0000000000aa",
+    kind: "skills",
+    url: notion("verified00000"),
+    properties: {
+      名称: "评审方案",
+      用途: "按约束逐条评审方案",
+      版本: "V1",
+      状态: "可用",
+      角色: ["architect"],
+      启用状态: "已启用",
+      正本: "github.com/HuiW86/skills/review",
+      调用句: "/review",
+      依赖: "无",
+      验证版本: "V1",
+      证据链接: "https://example.invalid/evidence",
+    },
+  },
+  {
     id: "spec",
     kind: "deliverables",
     title: "技术方案",
@@ -216,8 +235,18 @@ describe("role workbench", () => {
       expect(previewTitle()).toHaveTextContent("系统提示词");
       await act(() => vi.advanceTimersByTimeAsync(80));
       expect(previewTitle()).toHaveTextContent("写 ADR");
-      expect(within(preview()).getByText("ADR 写作步骤")).toBeVisible();
+      // A legacy skill row has no registration: only its summary shows (ADR-044).
+      expect(within(preview()).queryByText("ADR 写作步骤")).toBeNull();
       expect(within(preview()).getByText("记录不可逆决策")).toBeVisible();
+      fireEvent.mouseLeave(row("写 ADR"));
+      fireEvent.mouseEnter(row("评审方案"));
+      await act(() => vi.advanceTimersByTimeAsync(120));
+      expect(previewTitle()).toHaveTextContent("评审方案");
+      expect(within(preview()).getByText("按约束逐条评审方案")).toBeVisible();
+      fireEvent.mouseLeave(row("评审方案"));
+      fireEvent.mouseEnter(row("写 ADR"));
+      await act(() => vi.advanceTimersByTimeAsync(120));
+      expect(previewTitle()).toHaveTextContent("写 ADR");
       fireEvent.mouseLeave(row("写 ADR"));
       fireEvent.mouseEnter(preview());
       await act(() => vi.advanceTimersByTimeAsync(200));

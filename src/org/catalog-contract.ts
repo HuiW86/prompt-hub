@@ -1,9 +1,19 @@
+import {
+  legacyId,
+  lines,
+  skillOrigins,
+  skillTiers,
+  type SkillMeta,
+} from "./skill-policy.ts";
+
 export const schemaVersion = 1;
 export const phases = ["规划", "执行", "检查", "改进"];
 export const promptPhases = [...phases, "标准"];
 export const localIdField = "本地 ID";
 /** Optional ASCII name for a prompt or skill; becomes the Agent Skills `name` and the slash command. */
 export const englishNameField = "英文名";
+/** ADR-044 旧 ID: legacy skill-index page IDs, one per line. */
+export const legacyIdField = "旧 ID";
 /** Optional single-select on the roles data source; groups the role list. */
 export const categoryField = "分类";
 /** ADR-037 §5.3: levels of autonomy, one per gate. */
@@ -120,6 +130,17 @@ export const catalogFields = {
     来源提示词: { type: "relation", target: "prompts", optional: true },
     [englishNameField]: optionalText,
     启用状态: enabled,
+    // SkillMeta v1 (ADR-044 §5.1): all optional; absent means "unknown".
+    层级: { type: "select", optional: true, options: skillTiers },
+    来源: { type: "select", optional: true, options: skillOrigins },
+    正本: optionalText,
+    别名: optionalText,
+    调用句: optionalText,
+    依赖资源: { type: "relation", target: "resources", optional: true },
+    依赖: optionalText,
+    验证版本: optionalText,
+    证据链接: optionalText,
+    [legacyIdField]: optionalText,
   },
   resources: {
     名称: title,
@@ -195,6 +216,12 @@ export type CatalogFields = {
   englishName: string;
   /** Skills: prompts the skill was distilled from (来源提示词). */
   sourcePromptIds: string[];
+  /** 状态 select, or "" when the library has none or it is unset. */
+  status: string;
+  /** 启用状态 select, or "" when absent or unset. */
+  enablement: string;
+  /** Skills only: SkillMeta v1 (ADR-044). */
+  skill?: SkillMeta;
 };
 
 const joinLines = (pairs: [string, string][], separator = "\n") =>
@@ -265,6 +292,8 @@ export function catalogRow(
     localId: "",
     englishName: "",
     sourcePromptIds: [],
+    status: str("状态").trim(),
+    enablement: str("启用状态").trim(),
   };
   switch (library) {
     case "roles":
@@ -348,6 +377,7 @@ export function catalogRow(
         body: str("用途"),
         englishName: str(englishNameField).trim(),
         sourcePromptIds: ids("来源提示词"),
+        skill: skillMeta(context, id, str, ids),
       };
     case "resources":
       return {
@@ -357,6 +387,66 @@ export function catalogRow(
         body: str("内容与引用"),
       };
   }
+}
+
+function skillMeta(
+  context: string,
+  id: string,
+  str: (name: string) => string,
+  ids: (name: string) => string[],
+): SkillMeta {
+  const meta: SkillMeta = { id };
+  const single = (key: keyof SkillMeta, name: string) => {
+    const value = str(name).trim();
+    if (value) Object.assign(meta, { [key]: value });
+  };
+  const multi = (key: keyof SkillMeta, name: string) => {
+    const values = lines(str(name));
+    if (values.length) Object.assign(meta, { [key]: values });
+  };
+  single("version", "版本");
+  single("status", "状态");
+  single("enablement", "启用状态");
+  single("tier", "层级");
+  single("origin", "来源");
+  single("canonical", "正本");
+  multi("aliases", "别名");
+  single("invocation", "调用句");
+  if (ids("依赖资源").length) meta.dependencyIds = ids("依赖资源");
+  multi("dependencies", "依赖");
+  single("verifiedVersion", "验证版本");
+  multi("evidence", "证据链接");
+  const legacy = lines(str(legacyIdField)).map((value) => {
+    const parsed = legacyId(value);
+    if (!parsed) throw Error(`${context}: invalid field ${legacyIdField}`);
+    return parsed;
+  });
+  if (legacy.length) meta.legacyIds = [...new Set(legacy)];
+  return meta;
+}
+
+/**
+ * ADR-044 §5.2 rule 5: a legacy ID belongs to at most one skill and never
+ * equals a current page ID, so it cannot take over another row's history.
+ */
+export function validateLegacyIds(
+  currentIds: ReadonlySet<string>,
+  skills: Iterable<{ id: string; title: string; skill?: SkillMeta }>,
+) {
+  const owners = new Map<string, string>();
+  for (const skill of skills)
+    for (const legacy of skill.skill?.legacyIds ?? []) {
+      if (currentIds.has(legacy))
+        throw Error(
+          `skills/${skill.id}: ${legacyIdField} ${legacy} is a current page ID (${skill.title})`,
+        );
+      const owner = owners.get(legacy);
+      if (owner && owner !== skill.id)
+        throw Error(
+          `skills/${skill.id}: ${legacyIdField} ${legacy} also on skills/${owner} (${skill.title})`,
+        );
+      owners.set(legacy, skill.id);
+    }
 }
 
 export function validatePromptRoles(
