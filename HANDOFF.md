@@ -26,7 +26,7 @@
 ## In Progress
 
 - PR #68：`docs: M2 信息架构交付包 v0.1`（open，`docs/m2-ia-package`）
-- **M-02 核心技能检索与可用性**：验收契约在 PR #92（草稿，分支 `codex/m02-skill-discovery` 的 `specs/milestones/M-02/`，未合并）；工作单 #86–#91 的实现都已交付为草稿 PR（#93–#97、#99），后续修正在 #100、#102、#105、#107，**都未合并**
+- **M-02 核心技能检索与可用性**：验收契约在 PR #92（草稿，分支 `codex/m02-skill-discovery` 的 `specs/milestones/M-02/`，未合并）；工作单 #86–#90 对应草稿 PR #93–#97，#98 同步回执对应 #99，#91 仅有 #100 清单及隔离复测、R3 尚未签收；#101、#103、#106 分别对应 #102、#105、#107；以上**都未合并**
   - I-01（#86）：ADR-044 技能登记契约与两库对账规则，PR #93。2026-12-14 02:17 UTC（北京时间 10:17） HuiW86 批准契约（[#86 批准回执](https://github.com/HuiW86/prompt-hub/issues/86#issuecomment-7685395307)），同意检查通过后继续 #88；批准**不含**合并、生产 Notion 写入、启用技能与最终验收
   - 私有逐 ID 对账只完成初筛，未经人工确认（汇总见 `docs/skill-index/reconciliation.md`）
 
