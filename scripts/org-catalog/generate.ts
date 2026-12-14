@@ -38,6 +38,7 @@ import {
   isWithdrawn,
   lines,
 } from "../../src/org/skill-policy.ts";
+import { normalizePromptRoles } from "./role-relation.ts";
 export { phases } from "../../src/org/catalog-contract.ts";
 
 type CatalogRow = {
@@ -84,7 +85,7 @@ function propertyValue(
 
 /** Reads every source library into rows keyed by the Notion field names. */
 function readSources(snapshot: unknown) {
-  const input = record(snapshot);
+  const input = record(normalizePromptRoles(snapshot));
   const source = record(input?.libraries);
   if (input?.schemaVersion !== schemaVersion || !source)
     throw Error("Unsupported Notion snapshot version");
