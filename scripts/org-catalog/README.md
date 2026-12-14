@@ -50,8 +50,7 @@ pnpm org:catalog --snapshot scripts/org-catalog/fixtures/snapshot.json --org-rep
 GitHub Actions 使用同名变量存放 8 个 data source ID，用 Secrets 存放
 `NOTION_TOKEN` 和 `ORG_REPO_TOKEN`。后者需要私有组织仓库的 Contents 读写权限。
 私有仓库需有初始提交和默认分支。工作流每半小时运行一次，也可从本项目
-默认分支手动触发。校验通过且生成内容有变动时，工作流提交目录并在提交中
-列出增删改。可在私有仓库用 `git revert` 回滚。
+默认分支手动触发。每次校验通过都在私库提交签名标记 `catalog-published.json`，即使目录内容没有变化。未成功推送的标记不能成为本机回执。
 
 ## 同步前提检查
 
@@ -60,7 +59,7 @@ GitHub Actions 使用同名变量存放 8 个 data source ID，用 Secrets 存�
 
 | 参数 | 检查 | 位置 |
 | --- | --- | --- |
-| `--env` | `ORG_REPO_TOKEN`、`NOTION_TOKEN` 和 8 个 `NOTION_<库>_DATA_SOURCE_ID` 都已设置且非空 | 安装依赖前，不联网 |
+| `--env` | `ORG_REPO_TOKEN`、`NOTION_TOKEN`、`ORG_CATALOG_SIGNING_KEY` 和 8 个 `NOTION_<库>_DATA_SOURCE_ID` 都已设置且非空 | 安装依赖前，不联网 |
 | `--visibility <值>` | 目标仓库可见性为 `private` | 目标校验步骤，原 `select(.visibility == "private")` 保留 |
 | `--org-repo <路径>` | 现有 `catalog/` 的 8 个文件缺失、为建仓时的扁平数组或为当前契约格式（逐行校验）；其他格式中止 | 检出组织仓库后、生成前 |
 | `--output <路径>` | 生成结果 8 个文件齐全、全为当前契约格式、逐行合规、`generation` 为相同的 64 位十六进制；缺档、旧数组、混代都中止 | 生成后、发布前 |
@@ -86,6 +85,7 @@ GitHub Actions 使用同名变量存放 8 个 data source ID，用 Secrets 存�
    设置到期日。不使用日常个人账号的令牌。
    `NOTION_TOKEN` 用只读内部集成（仅「读取内容」能力），只分享给 8 个库。
    8 个 data source ID 存为仓库 Variables，令牌存为 Secrets。
+   单独保管 Ed25519 签名密钥，私钥 PEM 仅通过 Actions Secret `ORG_CATALOG_SIGNING_KEY` 注入。经独立渠道核对公钥指纹，将公钥 PEM 固定在本机组织仓库外。不得从候选目录引入信任。轮换时先暂停取用和发布，更新两端并验签后再恢复。
 3. **客户端与校对**：按 [ADR-041](../../docs/adr/041-catalog-contract-all-libraries.md)
    §5.4 确认读取该目录的每台机器已升级到读取八库契约的应用版本（0.4.0 及更早
    版本读到新格式会拒绝整份目录）。再在临时目录用真实快照或本地 Notion 读取
@@ -93,30 +93,16 @@ GitHub Actions 使用同名变量存放 8 个 data source ID，用 Secrets 存�
 4. **启用**：以上全部完成后 `gh workflow enable org-catalog.yml`，从默认分支
    手动触发一次，确认前提检查通过、私有仓库只出现一条目录提交且 8 个文件
    `generation` 相同。
-5. **回退**：先按第 1 步停用并取消、确认所有未结束的运行。然后拉取私有仓库
-   默认分支的最新提交，对目录提交执行 `git revert <提交>` 并推送；本机
-   LaunchAgent 会在五分钟内拉到回退后的目录。需要撤销授权时，删除对应 Secret
-   或吊销令牌，下一次运行会在前提检查处失败。
+5. **回退**时先按第 1 步暂停，停止本地定时器并使本机回执失效。核对备份和撤回记录，经授权恢复源数据，重放后续撤回，校验后用新签名提交向前发布。裸 revert、重置分支或复制旧回执均不能证明恢复成功。签名密钥失信时暂停同步并轮换，独立核对已发布内容。
 
 ## macOS 本地副本
 
-使用 HTTPS 和 GitHub CLI 凭据时，先运行 `gh auth login` 和 `gh auth setup-git`。
-把私有仓库克隆到应用的本地数据目录。
+生产安装须先获授权。使用独立的只读 Git 凭据和已审核的本项目脚本。首次接入先在隔离位置准备本地仓库，核验签名与目录后才对应用开放。不要让应用直接消费未经核验的初次克隆。默认分支为 main，origin URL 必须与独立配置的可信地址一致。
 
-```sh
-ORG_CHECKOUT="$HOME/Library/Application Support/dev.prompt-hub/org"
-mkdir -p "$(dirname "$ORG_CHECKOUT")"
-git clone https://github.com/HuiW86/prompt-hub-org.git "$ORG_CHECKOUT"
-mkdir -p "$HOME/Library/LaunchAgents"
-cp scripts/org-catalog/dev.prompt-hub.org-pull.plist "$HOME/Library/LaunchAgents/"
-launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.prompt-hub.org-pull.plist"
-pnpm tauri dev
-```
-
-LaunchAgent 在登录时和每五分钟执行一次快进拉取。组织资料库打开和 HUD 唤起
-时根据本地提交读取目录。使用角色名搜索，或使用空格组合角色名与提示词
-关键词。在 HUD 选中提示词后按回车复制正文，在资料库打开提示词后点击「复制」。
-测试 fixture 时，可把生成的 `catalog` 放入一个空的 `ORG_CHECKOUT` 目录。
+- 用 Node.js 22.18+。在 `dev.prompt-hub.org-pull.plist` 的安装副本中替换 `__NODE__`、`__PROMPT_HUB__` 和 `__PUBLIC_KEY__` 为本机绝对路径，核对 shell 和 XML 转义。通过 `plutil -lint` 并手工验证一次后才按授权加载。不要同时运行旧的直接拉取任务。
+- 模板登录时启动，每五分钟执行 `pull.ts`。候选提交验证父提交、上游时间、八库内容摘要、同代与签名后才允许快进。工作区必须干净。成功后在应用数据目录原子替换 `org-sync.json`，四个字段为 `schemaVersion`（1）、`revision`（40 位提交）、`generation`（64 位摘要）和 `syncedAtMs`（上游发布毫秒时间）。原标记重复拉取不能延长 60 分钟有效期。
+- 拉取或验签失败时检查退出码、回执是否失效、远端分支、时间、公钥与工作区，禁止硬重置以跳过检查。上游失败无法立即通知离线端，最后一次成功仅在有效期内成立。本机定时器或 Node 无法启动时也要核对回执过期情况。
+- 在同一数据目录的 `skill-roots.json` 配置 `roots` 绝对路径数组。应用只读指定目录的下一层技能文件。无审核、版本、依赖、安装或同步证据时不允许复制调用句。
 
 ## 0.3.1 使用记录迁移
 
@@ -142,3 +128,14 @@ LaunchAgent 在登录时和每五分钟执行一次快进拉取。组织资料�
 
 可选的只读 MCP 以组织 Git 副本路径或 `PROMPT_HUB_ORG` 启动，提供
 `list_catalog`。桌面的 SQLite 路径由桌面应用使用。
+
+## 技能登记与维护（M-02 隔离验收稿）
+
+按 ADR-044 以 Skills 页面 ID 登记，旧 Skill Index 只读。用旧 ID 确认关联，遇到同名、多个候选或历史断链请保留原记录并交人复核。执行文件、脚本及资源在 GitHub 正本维护。目录、插件和 Prompt Hub 都不能反向编辑登记。
+
+1. 新增时先核对维护者、来源、用途、别名、版本、正本和依赖。按系统影响、覆盖面和复用性定层级。需求编译属于高阶核心。没有验证证据时保留实际开发与审核状态。
+2. 改名保留页面 ID，并把旧称加入别名。升级后重新检查对应提交、指令、安装版本、依赖及证据。验证版本不随登记版本自动递增。摘要中不可见的字段不可据此判断为空。
+3. 先在隔离目录运行八库预检。检查同代、引用、数量变化和旧 ID 唯一性。失败即停止分发。撤回量超过删除保护阈值时先暂停取用并人工核对，不能沿用旧凭据表示同步成功。
+4. 生产变更单独签字并保存私有备份、差异、generation 和提交。回退前暂停取用，回退后重放后续撤回，再核验全部消费者。禁止直接把历史快照作为新的可用目录。
+
+见[隔离与原生验收清单](../../bench/org-ui/skill-acceptance.md)。
