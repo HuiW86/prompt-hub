@@ -112,7 +112,7 @@ export type SkillMeta = {
 
 | 旧索引条目 | 技能库条目 | 归类 | 处理 |
 | --- | --- | --- | --- |
-| `engineering-decision-loop（EDL）` | `benchmark-reuse` | 关联 | 改名而非新技能。旧 ID 写进 `benchmark-reuse` 的「旧 ID」，`EDL` 写进其「别名」，旧条目保留历史指向 |
+| `engineering-decision-loop（EDL）` | `benchmark-reuse` | 关联 | 改名而非新技能。技能库若还没有 `benchmark-reuse`，先由人登记（启用状态不得为已启用）；再把旧 ID 写进它的「旧 ID」，`EDL` 写进其「别名」，旧条目保留历史指向 |
 | `ai-ads-planning` | 需求编译 | 关联 | 旧 ID 写进需求编译的「旧 ID」，`ai-ads-planning` 写进其「别名」。关联不转移状态与验证：需求编译按自己的「版本」重新验证 |
 | 不在旧索引中 | 学习闭环、learning-loop | 需核对 | 公开的旧索引里没有这两个名字，二者各在哪个库由私有对账确认。先核对来源与正本，一致时由人决定保留哪一条，另一条的名字写进保留条的「别名」；不一致则两条并存 |
 
