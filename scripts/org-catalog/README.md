@@ -66,8 +66,10 @@ pnpm org:catalog --snapshot scripts/org-catalog/fixtures/snapshot.json --org-rep
 一个都会报错退出。运行 `pnpm org:catalog --org-repo <本地组织仓库路径>`
 即可直接读取 Notion。生产接入前可先在临时目录运行并校对字段名、类型和关系。
 
-GitHub Actions 用同名 Secrets 存放 8 个 data source ID、`NOTION_TOKEN` 和
-`ORG_REPO_TOKEN`；只有撤回开关 `ORG_CATALOG_WITHDRAWAL_PLAN` 是普通变量。后者需要私有组织仓库的 Contents 读写权限。
+GitHub Actions 用同名 Secrets 存放 8 个 data source ID、`NOTION_TOKEN`、
+`ORG_REPO_TOKEN` 和 `ORG_CATALOG_SIGNING_KEY`，合计 11 个 Secrets；只有撤回开关
+`ORG_CATALOG_WITHDRAWAL_PLAN` 是普通变量。`ORG_REPO_TOKEN` 需要私有组织仓库的
+Contents 读写权限。
 私有仓库需有初始提交和默认分支。工作流每半小时运行一次，也可从本项目
 默认分支手动触发。每次校验通过都在私库提交签名标记 `catalog-published.json`，即使目录内容没有变化。未成功推送的标记不能成为本机回执。
 
