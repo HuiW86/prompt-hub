@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Template. Replace __NODE__ (absolute node path), __PROMPT_HUB__ (absolute
+  path of a prompt-hub checkout) and __PUBLIC_KEY__ (absolute path of the
+  publish public key, kept outside the organization checkout) before loading.
+  pull.ts fast-forwards only to a verified, signed publish and rewrites
+  org-sync.json; any failure removes it.
+-->
 <plist version="1.0">
 <dict>
   <key>Label</key>
@@ -8,8 +15,15 @@
   <array>
     <string>/bin/sh</string>
     <string>-c</string>
-    <string>PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$HOME/Library/Application Support/dev.prompt-hub/org" pull --ff-only</string>
+    <string>exec "__NODE__" "__PROMPT_HUB__/scripts/org-catalog/pull.ts" --checkout "$HOME/Library/Application Support/dev.prompt-hub/org" --receipt "$HOME/Library/Application Support/dev.prompt-hub/org-sync.json" --upstream https://github.com/HuiW86/prompt-hub-org.git --branch main --public-key "__PUBLIC_KEY__"</string>
   </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>GIT_TERMINAL_PROMPT</key>
+    <string>0</string>
+  </dict>
   <key>RunAtLoad</key>
   <true/>
   <key>StartInterval</key>

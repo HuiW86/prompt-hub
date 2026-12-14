@@ -29,6 +29,7 @@ jobs:
       - name: Check sync prerequisites
         env:
           ORG_REPO_TOKEN: ${{ secrets.ORG_REPO_TOKEN }}
+          ORG_CATALOG_SIGNING_KEY: ${{ secrets.ORG_CATALOG_SIGNING_KEY }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_ROLES_DATA_SOURCE_ID: ${{ vars.NOTION_ROLES_DATA_SOURCE_ID }}
           NOTION_PROMPTS_DATA_SOURCE_ID: ${{ vars.NOTION_PROMPTS_DATA_SOURCE_ID }}
@@ -72,14 +73,12 @@ jobs:
         run: pnpm org:catalog --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message"
       - name: Verify the generated catalog
         run: node scripts/org-catalog/preflight.ts --output org-output
+      # Commits the catalog with a freshly signed publish marker on every
+      # successful run, even when no row changed, so local pulls can tell a new
+      # upstream success from an old one. Any failure above skips this step.
       - name: Publish changes
-        working-directory: org-output
+        env:
+          ORG_CATALOG_SIGNING_KEY: ${{ secrets.ORG_CATALOG_SIGNING_KEY }}
         run: |
-          git add -- catalog/
-          if git diff --cached --quiet; then
-            exit 0
-          fi
-          git -c user.name='github-actions[bot]' \
-            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --quiet --cleanup=verbatim -F "$RUNNER_TEMP/org-catalog-message"
-          git push
+          node scripts/org-catalog/publish.ts --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message"
+          git -C org-output push

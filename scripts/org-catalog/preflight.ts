@@ -13,6 +13,7 @@ import {
 /** Secrets and variables the sync job needs; NOTION_<LIBRARY>_DATA_SOURCE_ID matches notion.ts. */
 export const requiredVariables = [
   "ORG_REPO_TOKEN",
+  "ORG_CATALOG_SIGNING_KEY",
   "NOTION_TOKEN",
   ...sourceLibraries.map(
     (library) => `NOTION_${library.toUpperCase()}_DATA_SOURCE_ID`,

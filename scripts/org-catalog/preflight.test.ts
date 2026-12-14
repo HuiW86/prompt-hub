@@ -81,9 +81,10 @@ describe("org catalog preflight", () => {
   });
   afterEach(() => rm(root, { recursive: true, force: true }));
 
-  it("lists the token and all eight data source IDs as required", () => {
+  it("lists the tokens, the signing key and all eight data source IDs as required", () => {
     expect(requiredVariables).toEqual([
       "ORG_REPO_TOKEN",
+      "ORG_CATALOG_SIGNING_KEY",
       "NOTION_TOKEN",
       ...[
         "ROLES",
@@ -115,6 +116,7 @@ describe("org catalog preflight", () => {
 
   it.each([
     ["a missing org repo token", "ORG_REPO_TOKEN"],
+    ["a missing signing key", "ORG_CATALOG_SIGNING_KEY"],
     ["a missing Notion token", "NOTION_TOKEN"],
     ["one missing library", "NOTION_RACI_DATA_SOURCE_ID"],
   ])("fails on %s, naming only the variable", async (_, name) => {
