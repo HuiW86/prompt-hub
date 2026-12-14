@@ -12,14 +12,82 @@ import time
 from fixture import install
 
 
-def wait(test, seconds=12):
+# Widths CGWindow reports for the two windows (driver.swift reads them).
+LIBRARY_WIDTH = 1060
+# Accessible name of the way back from a role workbench (RoleWorkbench.tsx).
+BACK_TITLE = "返回组织图"
+
+
+def wait(test, seconds=12, poll=0.09):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         result = test()
         if result:
             return result
-        time.sleep(0.09)
+        time.sleep(poll)
     raise RuntimeError("Timed out waiting for " + str(test))
+
+
+def library_shown(state):
+    return LIBRARY_WIDTH in state["windowWidths"]
+
+
+def summon(state, wake, seconds=12, settle=1.5, poll=0.09):
+    """Show the HUD with the test chord and return its state.
+
+    The hotkey puts a library in front away before it touches the HUD
+    (org::hotkey_action), so a fresh install that opens on the library needs
+    two chords. A second chord is sent only once the first was seen hiding
+    the library and the HUD stayed hidden for `settle` seconds; anything else
+    that leaves the HUD hidden fails.
+    """
+    before = state()
+    if before["visible"]:
+        return before
+    library_before = library_shown(before)
+    wake()
+
+    def first_chord():
+        now = state()
+        if now["visible"]:
+            return ("hud", now)
+        if library_before and not library_shown(now):
+            return ("library hidden", now)
+        return None
+
+    outcome, now = wait(first_chord, seconds, poll)
+    print("wake", outcome, now, flush=True)
+    if outcome == "hud":
+        return now
+    try:
+        return wait(lambda: (s := state())["visible"] and s, settle, poll)
+    except RuntimeError:
+        pass
+    wake()
+    now = wait(lambda: (s := state())["visible"] and s, seconds, poll)
+    print("second chord woke the HUD", now, flush=True)
+    return now
+
+
+def open_role_and_return(state, key, seconds=12, poll=0.09):
+    """From the HUD action panel, open the role in the library, then Esc back.
+
+    Esc must peel the workbench back to the organization chart and leave the
+    library open; putting the library away is the next Esc's job.
+    """
+    key("cmdk")
+    print("library action entry", state(), flush=True)
+    key("enter")
+    wait(lambda: library_shown(s := state()) and not s["visible"], seconds, poll)
+    wait(lambda: state().get("title") == BACK_TITLE, seconds, poll)
+    key("esc")
+    returned = wait(
+        lambda: (s := state()).get("title") != BACK_TITLE and library_shown(s) and s,
+        seconds,
+        poll,
+    )
+    print("after Esc", returned, flush=True)
+    return returned
 
 
 def stop(proc):
@@ -103,11 +171,7 @@ def exercise(args, home, db, drive, pinyin):
         try:
             time.sleep(2)
             print("initial", state(), flush=True)
-            if not state()["visible"]:
-                drive("wake")
-            time.sleep(0.4)
-            print("wake", state(), flush=True)
-            wait(lambda: state()["visible"])
+            summon(state, lambda: drive("wake"))
             if args.frame:
                 output = subprocess.check_output([args.frame, str(proc.pid)], text=True)
                 print(output.strip(), flush=True)
@@ -151,8 +215,7 @@ def exercise(args, home, db, drive, pinyin):
                 key("enter")
                 wait(lambda: not state()["visible"])
                 assert subprocess.check_output(["pbpaste"]).decode() == "测试正文 0"
-                drive("wake")
-                wait(lambda: state()["visible"])
+                summon(state, lambda: drive("wake"))
                 print("Pinyin result copied exactly and HUD closed.", flush=True)
             if args.grid or args.keys:
                 # First virtual focus lands on tile 0. Right / down / up / left then
@@ -170,8 +233,7 @@ def exercise(args, home, db, drive, pinyin):
                     copied if copied.startswith("测试正文 ") else "(other)",
                 )
 
-                drive("wake")
-                wait(lambda: state()["visible"])
+                summon(state, lambda: drive("wake"))
                 key("esc")
                 wait(lambda: not state()["visible"])
                 print(
@@ -179,16 +241,8 @@ def exercise(args, home, db, drive, pinyin):
                     flush=True,
                 )
             if args.library:
-                if not state()["visible"]:
-                    drive("wake")
-                    wait(lambda: state()["visible"])
-                key("cmdk")
-                print("library action entry", state(), flush=True)
-                key("enter")
-                wait(lambda: 1060 in state()["windowWidths"] and not state()["visible"])
-                wait(lambda: state().get("title") == "返回")
-                key("esc")
-                wait(lambda: state().get("title") != "返回")
+                summon(state, lambda: drive("wake"))
+                open_role_and_return(state, key)
                 print(
                     "HUD action opened role detail in the library; Esc returned.",
                     flush=True,
