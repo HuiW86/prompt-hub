@@ -41,6 +41,15 @@ export type LocalProof = {
   /** Installed version; must equal the registered 版本. */
   version?: string;
   dependenciesMet: boolean;
+  /** Dependencies with no local evidence, by catalog ID or registered text. */
+  missingDependencies?: string[];
+  /**
+   * False when a configured skill root, or the entry this skill would be
+   * installed in, could not be read: absence there proves nothing.
+   */
+  accessible?: boolean;
+  /** Another skill installed under the same name would answer the 调用句. */
+  conflict?: boolean;
   /** ISO time of the local check. */
   checkedAt: string;
   /** The catalog the check ran against is the latest successful sync. */
@@ -57,6 +66,8 @@ export type SkillReason =
   | "dependencies-unknown"
   | "no-invocation"
   | "no-local-proof"
+  | "no-permission"
+  | "install-conflict"
   | "not-installed"
   | "version-drift"
   | "dependencies-missing"
@@ -151,8 +162,14 @@ export function evaluateSkill(
   const installed = !!proof?.installed;
   if (!proof) reasons.push("no-local-proof");
   else {
+    if (proof.accessible === false) reasons.push("no-permission");
+    if (proof.conflict) reasons.push("install-conflict");
     if (!proof.installed) reasons.push("not-installed");
-    if (!meta.version?.trim() || proof.version?.trim() !== meta.version.trim())
+    // Drift compares an installed version; nothing installed is not-installed.
+    if (
+      proof.installed &&
+      (!meta.version?.trim() || proof.version?.trim() !== meta.version.trim())
+    )
       reasons.push("version-drift");
     if (!proof.dependenciesMet) reasons.push("dependencies-missing");
     if (!proof.catalogFresh) reasons.push("catalog-stale");
@@ -209,4 +226,107 @@ export function blockedSkills(
   for (const skill of skills)
     if (skill.refs.some((id) => !available.has(id))) blocked.add(skill.id);
   return blocked;
+}
+
+/**
+ * What the app read from the configured skill roots (src-tauri/src/skill_proof.rs).
+ * Names and versions only: no filesystem path leaves the native side.
+ */
+export type SkillInventory = {
+  /** At least one skill root is configured; otherwise nothing can be proven. */
+  configured: boolean;
+  /** Every configured root was found and read. */
+  rootsReadable: boolean;
+  installs: {
+    /** Frontmatter name, or the directory name when it has none. */
+    name: string;
+    version: string | null;
+    /** Optional `prompt-hub-id` frontmatter: the Skills page it installs. */
+    catalogId: string | null;
+  }[];
+  /** Entry names that exist but could not be read or left their root. */
+  unreadable: string[];
+  /** Device scope of the check, e.g. "this-device:macos". */
+  scope: string;
+  checkedAtMs: number;
+  /**
+   * The sync side's success receipt, already matched to the catalog
+   * generation on disk; null when there is none or it does not match.
+   */
+  catalogSync: { revision: string; syncedAtMs: number } | null;
+};
+
+/** A catalog sync older than this is stale (the pull runs every five minutes). */
+export const catalogMaxAgeMs = 60 * 60 * 1000;
+
+/** The skill name a 调用句 calls: `/review 这个方案` → `review`, `/plugin:x` → `x`. */
+export function invocationName(invocation?: string) {
+  const match = /^\/([^\s/]+)/u.exec(invocation?.trim() ?? "");
+  const name = match?.[1].split(":").pop();
+  return name || null;
+}
+
+/** 依赖 text that states there is no dependency. */
+export const noDependency = "无";
+
+export type ProofContext = {
+  inventory: SkillInventory | null;
+  /** Revision the catalog on screen was read at; null without a checkout. */
+  catalogRevision: string | null;
+  /** The last catalog read succeeded. */
+  catalogOk: boolean;
+};
+
+/**
+ * Builds the local proof for one skill from the inventory. Returns null when
+ * nothing on this machine can speak for it (no roots configured, no 调用句 to
+ * match): unknown is never treated as installed.
+ *
+ * Dependencies: nothing on this machine can vouch for a 依赖资源 (a resource
+ * page, not an installed skill) or for free 依赖 text, so either keeps the
+ * skill closed; only an explicit 「无」 counts as met.
+ */
+export function localProof(
+  meta: SkillMeta,
+  context: ProofContext,
+): LocalProof | null {
+  const { inventory } = context;
+  const name = invocationName(meta.invocation);
+  if (!inventory?.configured || !name) return null;
+  const sameName = inventory.installs.filter(
+    (install) => install.name === name,
+  );
+  const matches = sameName.filter(
+    (install) => install.catalogId === null || install.catalogId === meta.id,
+  );
+  const versions = new Set(
+    matches.map((install) => install.version?.trim() ?? ""),
+  );
+  const version = versions.size === 1 ? [...versions][0] : "";
+  const missingDependencies = [
+    ...(meta.dependencyIds ?? []),
+    ...(meta.dependencies ?? [])
+      .map((text) => text.trim())
+      .filter((text) => text !== noDependency),
+  ];
+  const known =
+    (meta.dependencyIds?.length ?? 0) + (meta.dependencies?.length ?? 0) > 0;
+  const sync = inventory.catalogSync;
+  return {
+    scope: inventory.scope,
+    installed: matches.length > 0,
+    ...(version ? { version } : {}),
+    dependenciesMet: known && missingDependencies.length === 0,
+    missingDependencies,
+    accessible: inventory.rootsReadable && !inventory.unreadable.includes(name),
+    conflict: sameName.length > matches.length,
+    checkedAt: new Date(inventory.checkedAtMs).toISOString(),
+    catalogFresh:
+      context.catalogOk &&
+      sync !== null &&
+      context.catalogRevision !== null &&
+      sync.revision === context.catalogRevision.toLowerCase() &&
+      sync.syncedAtMs <= inventory.checkedAtMs &&
+      inventory.checkedAtMs - sync.syncedAtMs <= catalogMaxAgeMs,
+  };
 }

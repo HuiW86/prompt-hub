@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { parseCatalog, type Kind } from "./catalog";
+import type { SkillInventory } from "./skill-policy";
 
 type UsageInput =
   | { type: "copy"; targetKind: Kind; targetId: string }
@@ -34,6 +35,24 @@ export async function readCatalog(knownRevision: string | null) {
       entries: parseCatalog(response.rows),
     }
   );
+}
+/**
+ * Installed skill names and versions under the configured roots (M-02 I-04).
+ * Anything not shaped like an inventory is an error, so it can never read as
+ * evidence.
+ */
+export async function readSkillInventory() {
+  const inventory = await invoke<SkillInventory | null>("org_skill_inventory");
+  if (
+    !inventory ||
+    typeof inventory.configured !== "boolean" ||
+    typeof inventory.rootsReadable !== "boolean" ||
+    !Array.isArray(inventory.installs) ||
+    !Array.isArray(inventory.unreadable) ||
+    typeof inventory.checkedAtMs !== "number"
+  )
+    throw Error("skill inventory unavailable");
+  return inventory;
 }
 /** Hides the calling window and hands focus back to the previous app. */
 export const hideWindow = () => invoke<void>("hide_window");

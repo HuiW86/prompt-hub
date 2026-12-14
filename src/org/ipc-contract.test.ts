@@ -122,7 +122,9 @@ const invoked = new Set(
 // M3 usage migration: read local history and append new usage events.
 // Requirements D3: `open_notion_url` hands a validated Notion page link to the
 // system browser — the only way out to Notion, still no editing in the app.
-const EXPECTED_COMMAND_COUNT = 9;
+// M-02 I-04: `org_skill_inventory` reads names and versions under the
+// configured skill roots, the only local evidence that a skill is installed.
+const EXPECTED_COMMAND_COUNT = 10;
 
 describe("IPC contract — commands.rs / lib.rs / ipc/index.ts stay in sync", () => {
   it("exposes exactly the expected number of commands", () => {
