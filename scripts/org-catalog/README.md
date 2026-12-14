@@ -66,8 +66,10 @@ pnpm org:catalog --snapshot scripts/org-catalog/fixtures/snapshot.json --org-rep
 一个都会报错退出。运行 `pnpm org:catalog --org-repo <本地组织仓库路径>`
 即可直接读取 Notion。生产接入前可先在临时目录运行并校对字段名、类型和关系。
 
-GitHub Actions 使用同名变量存放 8 个 data source ID，用 Secrets 存放
-`NOTION_TOKEN` 和 `ORG_REPO_TOKEN`。后者需要私有组织仓库的 Contents 读写权限。
+GitHub Actions 用同名 Secrets 存放 8 个 data source ID、`NOTION_TOKEN`、
+`ORG_REPO_TOKEN` 和 `ORG_CATALOG_SIGNING_KEY`，合计 11 个 Secrets；只有撤回开关
+`ORG_CATALOG_WITHDRAWAL_PLAN` 是普通变量。`ORG_REPO_TOKEN` 需要私有组织仓库的
+Contents 读写权限。
 私有仓库需有初始提交和默认分支。工作流每半小时运行一次，也可从本项目
 默认分支手动触发。每次校验通过都在私库提交签名标记 `catalog-published.json`，即使目录内容没有变化。未成功推送的标记不能成为本机回执。
 
@@ -83,9 +85,19 @@ GitHub Actions 使用同名变量存放 8 个 data source ID，用 Secrets 存�
 | `--org-repo <路径>` | 现有 `catalog/` 的 8 个文件缺失、为建仓时的扁平数组或为当前契约格式（逐行校验）；其他格式中止 | 检出组织仓库后、生成前 |
 | `--output <路径>` | 生成结果 8 个文件齐全、全为当前契约格式、逐行合规、`generation` 为相同的 64 位十六进制；缺档、旧数组、混代都中止 | 生成后、发布前 |
 
-输出只含缺项名，不输出任何值。GitHub 对未设置的 secret 和变量传空串，空串按缺项算。
+本地运行时输出只含缺项名，不输出任何值。GitHub 对未设置的 secret 和变量传空串，空串按缺项算。
 生成前遇到旧扁平数组和混代目录只提示，允许生成器修复；生成后仍有则不发布。本地可用假值
 模拟：`pnpm test scripts/org-catalog/preflight.test.ts`。
+
+## 公开 Actions 日志
+
+本项目仓库公开，Actions 日志任何人可读。工作流里的预检（`preflight.ts`）、生成
+（`pnpm org:catalog`）和签发（`publish.ts`）命令的标准输出与错误输出都不写入日志，
+因为其中的异常可能带页面 ID、标题、正文或关联值。命令失败时该步骤仍以原退出码中止，
+后续步骤不运行、私库不写入；日志只留一行固定的 `::error::`，说明是哪一步、输出已隐去。
+要看详情，在本机对隔离的组织仓库副本运行同一条命令（参数见上表与上文），本地命令的
+诊断输出不受影响。`workflow.test.ts` 用合成哨兵值检查这些命令的输出不进日志，并检查
+每条这类命令都带丢弃输出的重定向。
 
 ## 管理员启用、暂停与回退
 
@@ -103,7 +115,8 @@ GitHub Actions 使用同名变量存放 8 个 data source ID，用 Secrets 存�
    只授予 `HuiW86/prompt-hub-org` 一个仓库的 Contents 读写和 Metadata 只读，
    设置到期日。不使用日常个人账号的令牌。
    `NOTION_TOKEN` 用只读内部集成（仅「读取内容」能力），只分享给 8 个库。
-   8 个 data source ID 存为仓库 Variables，令牌存为 Secrets。
+   8 个 data source ID 和令牌都存为仓库 Secrets（ID 原存为 Variables 的，改存后删除
+   同名 Variables）；撤回开关仍是 Variables。
    单独保管 Ed25519 签名密钥，私钥 PEM 仅通过 Actions Secret `ORG_CATALOG_SIGNING_KEY` 注入。经独立渠道核对公钥指纹，将公钥 PEM 固定在本机组织仓库外。不得从候选目录引入信任。轮换时先暂停取用和发布，更新两端并验签后再恢复。
 3. **客户端与校对**：按 [ADR-041](../../docs/adr/041-catalog-contract-all-libraries.md)
    §5.4 确认读取该目录的每台机器已升级到读取八库契约的应用版本（0.4.0 及更早

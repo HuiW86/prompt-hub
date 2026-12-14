@@ -25,21 +25,32 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      # Fails before any network call or write and prints only missing names.
+      # This repository is public, so its Actions logs are too. The preflight,
+      # generate and publish commands below run with their output discarded:
+      # their errors can carry page IDs, titles, body text or related values.
+      # A failure still stops the run with its exit status and a fixed message
+      # naming the step; run the same command locally to see the details.
+      # Fails before any network call or write.
       - name: Check sync prerequisites
         env:
           ORG_REPO_TOKEN: ${{ secrets.ORG_REPO_TOKEN }}
           ORG_CATALOG_SIGNING_KEY: ${{ secrets.ORG_CATALOG_SIGNING_KEY }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          NOTION_ROLES_DATA_SOURCE_ID: ${{ vars.NOTION_ROLES_DATA_SOURCE_ID }}
-          NOTION_PROMPTS_DATA_SOURCE_ID: ${{ vars.NOTION_PROMPTS_DATA_SOURCE_ID }}
-          NOTION_STAGES_DATA_SOURCE_ID: ${{ vars.NOTION_STAGES_DATA_SOURCE_ID }}
-          NOTION_DELIVERABLES_DATA_SOURCE_ID: ${{ vars.NOTION_DELIVERABLES_DATA_SOURCE_ID }}
-          NOTION_FLOWS_DATA_SOURCE_ID: ${{ vars.NOTION_FLOWS_DATA_SOURCE_ID }}
-          NOTION_SKILLS_DATA_SOURCE_ID: ${{ vars.NOTION_SKILLS_DATA_SOURCE_ID }}
-          NOTION_RESOURCES_DATA_SOURCE_ID: ${{ vars.NOTION_RESOURCES_DATA_SOURCE_ID }}
-          NOTION_RACI_DATA_SOURCE_ID: ${{ vars.NOTION_RACI_DATA_SOURCE_ID }}
-        run: node scripts/org-catalog/preflight.ts --env
+          NOTION_ROLES_DATA_SOURCE_ID: ${{ secrets.NOTION_ROLES_DATA_SOURCE_ID }}
+          NOTION_PROMPTS_DATA_SOURCE_ID: ${{ secrets.NOTION_PROMPTS_DATA_SOURCE_ID }}
+          NOTION_STAGES_DATA_SOURCE_ID: ${{ secrets.NOTION_STAGES_DATA_SOURCE_ID }}
+          NOTION_DELIVERABLES_DATA_SOURCE_ID: ${{ secrets.NOTION_DELIVERABLES_DATA_SOURCE_ID }}
+          NOTION_FLOWS_DATA_SOURCE_ID: ${{ secrets.NOTION_FLOWS_DATA_SOURCE_ID }}
+          NOTION_SKILLS_DATA_SOURCE_ID: ${{ secrets.NOTION_SKILLS_DATA_SOURCE_ID }}
+          NOTION_RESOURCES_DATA_SOURCE_ID: ${{ secrets.NOTION_RESOURCES_DATA_SOURCE_ID }}
+          NOTION_RACI_DATA_SOURCE_ID: ${{ secrets.NOTION_RACI_DATA_SOURCE_ID }}
+        run: |
+          status=0
+          node scripts/org-catalog/preflight.ts --env > /dev/null 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Sync prerequisites are incomplete (output withheld); check the repository secrets, or run 'node scripts/org-catalog/preflight.ts --env' locally for the missing names. The catalog was not published"
+            exit "$status"
+          fi
       # The withdrawal-only path (scripts/org-catalog/withdrawal-only.md) is off
       # unless the repository variable is exactly "enabled"; unset or "disabled"
       # keeps the original commands. Any other value fails here, before any
@@ -75,7 +86,12 @@ jobs:
           GH_TOKEN: ${{ secrets.ORG_REPO_TOKEN }}
         run: |
           visibility=$(gh api repos/HuiW86/prompt-hub-org --jq '.visibility')
-          node scripts/org-catalog/preflight.ts --visibility "$visibility"
+          status=0
+          node scripts/org-catalog/preflight.ts --visibility "$visibility" > /dev/null 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::The destination repository is not private (output withheld). The catalog was not published"
+            exit "$status"
+          fi
           branch=$(gh api repos/HuiW86/prompt-hub-org --jq 'select(.visibility == "private") | .default_branch')
           test -n "$branch"
           printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
@@ -86,18 +102,24 @@ jobs:
           token: ${{ secrets.ORG_REPO_TOKEN }}
           path: org-output
       - name: Check the existing catalog
-        run: node scripts/org-catalog/preflight.ts --org-repo org-output
+        run: |
+          status=0
+          node scripts/org-catalog/preflight.ts --org-repo org-output > /dev/null 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::The existing catalog failed its check (output withheld); run 'node scripts/org-catalog/preflight.ts --org-repo <local org repo>' locally for details. The catalog was not published"
+            exit "$status"
+          fi
       - name: Generate the catalog
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          NOTION_ROLES_DATA_SOURCE_ID: ${{ vars.NOTION_ROLES_DATA_SOURCE_ID }}
-          NOTION_PROMPTS_DATA_SOURCE_ID: ${{ vars.NOTION_PROMPTS_DATA_SOURCE_ID }}
-          NOTION_STAGES_DATA_SOURCE_ID: ${{ vars.NOTION_STAGES_DATA_SOURCE_ID }}
-          NOTION_DELIVERABLES_DATA_SOURCE_ID: ${{ vars.NOTION_DELIVERABLES_DATA_SOURCE_ID }}
-          NOTION_FLOWS_DATA_SOURCE_ID: ${{ vars.NOTION_FLOWS_DATA_SOURCE_ID }}
-          NOTION_SKILLS_DATA_SOURCE_ID: ${{ vars.NOTION_SKILLS_DATA_SOURCE_ID }}
-          NOTION_RESOURCES_DATA_SOURCE_ID: ${{ vars.NOTION_RESOURCES_DATA_SOURCE_ID }}
-          NOTION_RACI_DATA_SOURCE_ID: ${{ vars.NOTION_RACI_DATA_SOURCE_ID }}
+          NOTION_ROLES_DATA_SOURCE_ID: ${{ secrets.NOTION_ROLES_DATA_SOURCE_ID }}
+          NOTION_PROMPTS_DATA_SOURCE_ID: ${{ secrets.NOTION_PROMPTS_DATA_SOURCE_ID }}
+          NOTION_STAGES_DATA_SOURCE_ID: ${{ secrets.NOTION_STAGES_DATA_SOURCE_ID }}
+          NOTION_DELIVERABLES_DATA_SOURCE_ID: ${{ secrets.NOTION_DELIVERABLES_DATA_SOURCE_ID }}
+          NOTION_FLOWS_DATA_SOURCE_ID: ${{ secrets.NOTION_FLOWS_DATA_SOURCE_ID }}
+          NOTION_SKILLS_DATA_SOURCE_ID: ${{ secrets.NOTION_SKILLS_DATA_SOURCE_ID }}
+          NOTION_RESOURCES_DATA_SOURCE_ID: ${{ secrets.NOTION_RESOURCES_DATA_SOURCE_ID }}
+          NOTION_RACI_DATA_SOURCE_ID: ${{ secrets.NOTION_RACI_DATA_SOURCE_ID }}
           ORG_CATALOG_WITHDRAWAL_PLAN: ${{ vars.ORG_CATALOG_WITHDRAWAL_PLAN }}
           WITHDRAWAL_PLAN: ${{ steps.plan.outputs.path }}
         # The switch and the plan path must agree; an "enabled" run without a
@@ -108,16 +130,28 @@ jobs:
               echo "::error::The withdrawal-only path is on but has no plan path; refusing to generate"
               exit 1
             fi
-            pnpm org:catalog --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message" --withdrawal-plan "$WITHDRAWAL_PLAN"
+            plan=(--withdrawal-plan "$WITHDRAWAL_PLAN")
           else
             if [ -n "$WITHDRAWAL_PLAN" ]; then
               echo "::error::The withdrawal-only path is off but a plan path is set; refusing to generate"
               exit 1
             fi
-            pnpm org:catalog --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message"
+            plan=()
+          fi
+          status=0
+          pnpm org:catalog --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message" "${plan[@]}" > /dev/null 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Catalog generation failed (output withheld); run 'pnpm org:catalog --org-repo <local org repo>' locally for details. The catalog was not published"
+            exit "$status"
           fi
       - name: Verify the generated catalog
-        run: node scripts/org-catalog/preflight.ts --output org-output
+        run: |
+          status=0
+          node scripts/org-catalog/preflight.ts --output org-output > /dev/null 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::The generated catalog failed its check (output withheld); run 'node scripts/org-catalog/preflight.ts --output <local org repo>' locally for details. The catalog was not published"
+            exit "$status"
+          fi
       # Commits the catalog with a freshly signed publish marker on every
       # successful run, even when no row changed, so local pulls can tell a new
       # upstream success from an old one. Any failure above skips this step.
@@ -140,12 +174,18 @@ jobs:
               echo "::error::The generator wrote no withdrawal plan; the catalog was not published"
               exit 1
             fi
-            node scripts/org-catalog/publish.ts --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message" --withdrawal-plan "$WITHDRAWAL_PLAN"
+            plan=(--withdrawal-plan "$WITHDRAWAL_PLAN")
           else
             if [ -n "$WITHDRAWAL_PLAN" ]; then
               echo "::error::The withdrawal-only path is off but a plan path is set; the catalog was not published"
               exit 1
             fi
-            node scripts/org-catalog/publish.ts --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message"
+            plan=()
+          fi
+          status=0
+          node scripts/org-catalog/publish.ts --org-repo org-output --commit-message "$RUNNER_TEMP/org-catalog-message" "${plan[@]}" > /dev/null 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Signing and committing the catalog failed (output withheld); run 'node scripts/org-catalog/publish.ts --org-repo <local org repo>' locally for details. The catalog was not published"
+            exit "$status"
           fi
           git -C org-output push
