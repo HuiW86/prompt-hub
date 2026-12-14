@@ -26,7 +26,7 @@
 ## In Progress
 
 - PR #68：`docs: M2 信息架构交付包 v0.1`（open，`docs/m2-ia-package`）
-- **M-02 核心技能检索与可用性**：验收契约在 PR #92（草稿，分支 `codex/m02-skill-discovery` 的 `specs/milestones/M-02/`，未合并）；工作单 #86–#90 对应草稿 PR #93–#97，#98 同步回执对应 #99，#91 仅有 #100 清单及隔离复测、R3 尚未签收；#101、#103、#106 分别对应 #102、#105、#107；以上**都未合并**
+- **M-02 核心技能检索与可用性**：验收契约在 PR #92（草稿，分支 `codex/m02-skill-discovery` 的 `specs/milestones/M-02/`，未合并）；工作单 #86–#90 对应草稿 PR #93–#97，#98 同步回执对应 #99，#91 仅有 #100 清单及隔离复测、R3 尚未签收；#101、#103、#106 分别对应 #102、#105、#107；#108、#109 分别对应 #110、#111（均为草稿、未启用）；以上**都未合并**
   - I-01（#86）：ADR-044 技能登记契约与两库对账规则，PR #93。2026-12-14 02:17 UTC（北京时间 10:17） HuiW86 批准契约（[#86 批准回执](https://github.com/HuiW86/prompt-hub/issues/86#issuecomment-7685395307)），同意检查通过后继续 #88；批准**不含**合并、生产 Notion 写入、启用技能与最终验收
   - 私有逐 ID 对账只完成初筛，未经人工确认（汇总见 `docs/skill-index/reconciliation.md`）
 
@@ -81,7 +81,7 @@
 
 ## Verify
 
-- 交接指针核对（2026-12-14，#108）：`gh release view` 确认 `v0.4.0`、`v0.4.1` 均已发布（非草稿）；`gh run list --workflow org-catalog.yml` 最近 5 次定时运行均失败，run `49220902467` 日志中 `GH_TOKEN` 为空；M-02 相关草稿 PR #93–#97、#99、#100、#102、#105、#107 及计划 PR #92 均未合并
+- 交接指针核对（2026-12-14，#108）：`gh release view` 确认 `v0.4.0`、`v0.4.1` 均已发布（非草稿）；`gh run list --workflow org-catalog.yml` 最近 5 次定时运行均失败，run `49220902467` 日志中 `GH_TOKEN` 为空；M-02 相关草稿 PR #93–#97、#99、#100、#102、#105、#107、#110、#111（分别对应 #108、#109，均为草稿、未启用）及计划 PR #92 均未合并
 - 本地全量质量与真机门禁（2026-12-07）：
   - `pnpm lint` + `pnpm exec prettier --check .` → 0 error
   - `pnpm test` → **12 文件 / 93 条** passed（含 `bench/hotkey-wake.test.ts` 4 条、`scripts/org-plugins/generate.test.ts` 3 条、`scripts/doc-governance` 2 条）
