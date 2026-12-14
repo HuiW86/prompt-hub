@@ -584,6 +584,64 @@ kbd {
   color: inherit;
 }
 
+/* ---------- Skills: filters and registration facts ---------- */
+.skill-filters {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-1-5);
+  padding: 0 var(--s-2) var(--s-3);
+}
+.skill-filters .filters {
+  padding: 0;
+}
+.skill-facts {
+  display: grid;
+  gap: var(--s-3);
+  max-width: var(--org-reading-max);
+  padding: var(--s-4) var(--s-6) var(--s-8);
+  font-size: var(--t-13);
+}
+.skill-facts dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-1-5) var(--s-4);
+  margin: 0;
+}
+.skill-facts dt {
+  color: var(--org-faint);
+}
+.skill-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.skill-facts ul {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.skill-facts code {
+  font-family: var(--org-mono);
+}
+.skill-blocked {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border: var(--hairline) solid var(--org-line);
+  border-radius: var(--r-4);
+  color: var(--org-muted);
+}
+.link-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.hud .skill-facts {
+  padding: var(--s-3) var(--s-5) var(--s-6);
+}
+
 /* ---------- Organization matrix ---------- */
 .matrix {
   display: grid;

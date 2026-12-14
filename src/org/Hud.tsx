@@ -13,7 +13,17 @@ import { type Entry, searchCatalog } from "./catalog";
 import { openLibrary, hideWindow, isNotionUrl, openInNotion } from "./ipc";
 import { useCatalog } from "./useCatalog";
 import { useUsage } from "./useUsage";
-import { copiesBody, kindIcons, metaLine } from "./kinds";
+import {
+  copiesBody,
+  copyName,
+  copyText,
+  kindIcons,
+  metaLine,
+  readerCopies,
+  rowCopies,
+  skillLine,
+} from "./kinds";
+import { SkillFacts } from "./Entry";
 const historyKey = "org-recent-copies";
 function recentIds(): string[] {
   try {
@@ -26,7 +36,7 @@ function recentIds(): string[] {
   }
 }
 export function Hud() {
-  const { entries, ready, error, reload } = useCatalog();
+  const { entries, ready, error, reload, decide, recheck } = useCatalog();
   const {
     counts,
     error: usageError,
@@ -91,11 +101,12 @@ export function Hud() {
     return () => observer.disconnect();
   }, [actions, ready]);
   /** Enter: copy an asset, open structure in the library. The reader's
-   *  复制 button passes `copy` to copy any body, as in the library. */
+   *  复制 button passes `copy` to copy any body, as in the library. A skill
+   *  always goes through a fresh check and copies its 调用句, or says why not. */
   async function activateEntry(
     row: Entry,
     stay = false,
-    copy = copiesBody(row),
+    copy = copiesBody(row) || row.kind === "skills",
   ) {
     const request = ++activation.current;
     if (!copy) {
@@ -104,8 +115,14 @@ export function Hud() {
       });
       return;
     }
+    const result = await copyText(row, recheck);
+    if (request !== activation.current) return;
+    if ("blocked" in result) {
+      setNotice(result.blocked);
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(row.body);
+      await navigator.clipboard.writeText(result.text);
     } catch {
       if (request === activation.current) setNotice("复制失败，请重试");
       return;
@@ -160,7 +177,10 @@ export function Hud() {
             ? document.getElementById(id)?.closest<HTMLElement>("[role=option]")
                 ?.dataset.key
             : rows[0]?.id;
-          const row = rows.find((r) => r.id === key);
+          // After the query changes, aria-activedescendant can still name a
+          // row that is gone; fall back to what the reader shows, never to
+          // the stale row.
+          const row = rows.find((r) => r.id === key) ?? selected;
           if (row && !e.repeat) void activateEntry(row, e.metaKey);
           if (!rows.length && !overview && ready && !error && !e.repeat)
             void record({ type: "search_miss", query }).catch(() =>
@@ -231,7 +251,7 @@ export function Hud() {
                       <Icon aria-hidden="true" />
                       <span className="option-text">
                         <strong>{row.title}</strong>
-                        {row.summary && <small>{row.summary}</small>}
+                        {skillLine(row) && <small>{skillLine(row)}</small>}
                       </span>
                     </ListBoxItem>
                   );
@@ -253,23 +273,29 @@ export function Hud() {
                   {selected.summary && (
                     <p className="meta">{selected.summary}</p>
                   )}
-                  {selected.body && (
+                  {(selected.body || selected.kind === "skills") && (
                     <div className="reader-actions">
                       <button
                         className="btn btn-primary"
+                        disabled={!readerCopies(selected, decide(selected))}
                         onClick={() =>
                           void activateEntry(selected, false, true)
                         }
                       >
                         <Copy aria-hidden="true" />
-                        复制
+                        {copyName(selected)}
                       </button>
                     </div>
                   )}
                 </header>
-                {selected.body && (
+                {selected.body && selected.kind !== "skills" && (
                   <pre className="reader-body">{selected.body}</pre>
                 )}
+                <SkillFacts
+                  entry={selected}
+                  decision={decide(selected)}
+                  entries={entries}
+                />
               </aside>
             )}
           </div>
@@ -324,10 +350,16 @@ export function Hud() {
         {selected && (
           <span className="hint">
             <kbd>↵</kbd>
-            {copiesBody(selected) ? "复制" : "在资料库打开"}
+            {selected.kind === "skills"
+              ? readerCopies(selected, decide(selected))
+                ? "复制调用句"
+                : "查看原因"
+              : copiesBody(selected)
+                ? "复制"
+                : "在资料库打开"}
           </span>
         )}
-        {selected && copiesBody(selected) && (
+        {selected && rowCopies(selected, decide(selected)) && (
           <span className="hint">
             <kbd>⌘</kbd>
             <kbd>↵</kbd>

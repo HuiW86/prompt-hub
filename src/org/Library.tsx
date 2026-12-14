@@ -14,8 +14,16 @@ import { useCatalog } from "./useCatalog";
 import { useUsage } from "./useUsage";
 import { Preferences } from "./Preferences";
 import { useUpdaterStore } from "./updater";
-import { EntryRow, Reader } from "./Entry";
-import { copiesBody, metaLine } from "./kinds";
+import { EntryRow, Reader, SkillFacts } from "./Entry";
+import {
+  copyName,
+  copyText,
+  metaLine,
+  readerCopies,
+  rowCopies,
+  skillLine,
+} from "./kinds";
+import { skillOrigins, skillTiers } from "./skill-policy";
 import { hideWindow, openInNotion } from "./ipc";
 import { RoleWorkbench } from "./RoleWorkbench";
 import { useHoverIntent } from "./useHoverIntent";
@@ -28,6 +36,81 @@ const marks: Record<string, string> = {
   I: "知会",
 };
 const kinds = Object.entries(labels) as [Kind, string][];
+/** Skills with no 层级 stay here: the app never guesses one. */
+const untiered = "未分类";
+const unknownOrigin = "未知";
+const noStatus = "未填写";
+type SkillFilter = { tier: string; origin: string; status: string };
+const noFilter: SkillFilter = { tier: "", origin: "", status: "" };
+const skillFacet = {
+  tier: (e: Entry) => e.skill?.tier ?? untiered,
+  origin: (e: Entry) => e.skill?.origin ?? unknownOrigin,
+  status: (e: Entry) => e.skill?.status ?? noStatus,
+};
+const facetNames = { tier: "层级", origin: "来源", status: "状态" } as const;
+
+/**
+ * 层级, 来源 and 状态 for the skills page; they combine with each other and
+ * with the search text. Pressing the chosen value again shows all of them.
+ */
+function SkillFilters({
+  skills,
+  filter,
+  setFilter,
+  clear,
+}: {
+  skills: Entry[];
+  filter: SkillFilter;
+  setFilter: (next: SkillFilter) => void;
+  /** Shown while a filter or the search text narrows the list. */
+  clear?: () => void;
+}) {
+  const present = (key: keyof SkillFilter) =>
+    new Set(skills.map(skillFacet[key]));
+  const options: Record<keyof SkillFilter, string[]> = {
+    // Every 层级 is always offered, so 高阶核心 is one click away.
+    tier: [...skillTiers, untiered],
+    origin: [...skillOrigins, unknownOrigin].filter((o) =>
+      present("origin").has(o),
+    ),
+    status: [...present("status")].sort((a, b) =>
+      a === noStatus ? 1 : b === noStatus ? -1 : a.localeCompare(b, "zh"),
+    ),
+  };
+  return (
+    <div className="skill-filters">
+      {(Object.keys(options) as (keyof SkillFilter)[]).map((key) => (
+        <div
+          key={key}
+          className="filters"
+          role="group"
+          aria-label={facetNames[key]}
+        >
+          {options[key].map((value) => (
+            <button
+              key={value}
+              className="filter"
+              aria-pressed={filter[key] === value}
+              onClick={() =>
+                setFilter({
+                  ...filter,
+                  [key]: filter[key] === value ? "" : value,
+                })
+              }
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+      ))}
+      {clear && (
+        <button className="btn btn-quiet" onClick={clear}>
+          清空
+        </button>
+      )}
+    </div>
+  );
+}
 /** How long a transient notice or a copied ✓ stays up. */
 const noticeTime = 2400;
 
@@ -153,7 +236,7 @@ function Matrix({
 }
 
 export function Library() {
-  const { entries, ready, error, reload } = useCatalog();
+  const { entries, ready, error, reload, decide, recheck } = useCatalog();
   const usage = useUsage(entries);
   const { counts, record } = usage;
   const updateAvailable = useUpdaterStore((s) => s.status === "available");
@@ -164,6 +247,7 @@ export function Library() {
     // that asset in the reader instead of a bare page.
     [jump, setJump] = useState(""),
     [query, setQuery] = useState(""),
+    [skillFilter, setSkillFilter] = useState<SkillFilter>(noFilter),
     // Fresh objects, so a repeated message restarts its timer.
     [notice, setNotice] = useState<{ text: string } | null>(null),
     [copied, setCopied] = useState<{ id: string } | null>(null);
@@ -175,13 +259,30 @@ export function Library() {
 
   const searching = !!query.trim();
   const listLayout = searching || view !== "matrix";
-  // Searching from the role list stays inside it, so its groups still apply.
-  const roleSearch = searching && view === "roles";
-  const found = searching
-    ? searchCatalog(entries, query).filter(
-        (e) => !roleSearch || e.kind === "roles",
-      )
-    : entries.filter((e) => e.kind === view);
+  // Searching from the role or skill list stays inside it, so its groups and
+  // filters still apply.
+  const roleSearch = searching && (view === "roles" || view === "skills");
+  const skillPage = view === "skills" && (!searching || roleSearch);
+  const filtering =
+    skillPage && Object.values(skillFilter).some((value) => value);
+  const found = (
+    searching
+      ? searchCatalog(entries, query).filter(
+          (e) => !roleSearch || e.kind === view,
+        )
+      : entries.filter((e) => e.kind === view)
+  ).filter(
+    (e) =>
+      !skillPage ||
+      (Object.keys(skillFilter) as (keyof SkillFilter)[]).every(
+        (key) => !skillFilter[key] || skillFacet[key](e) === skillFilter[key],
+      ),
+  );
+  function clearSkillSearch() {
+    setSkillFilter(noFilter);
+    setQuery("");
+    setId("");
+  }
   const groups =
     view === "roles" && (!searching || roleSearch) ? groupRoles(found) : null;
   const rows = groups ? groups.flatMap((g) => g.roles) : found;
@@ -252,10 +353,17 @@ export function Library() {
     setJump("");
     setId("");
     setQuery("");
+    setSkillFilter(noFilter);
   }
   async function copy(entry: Entry) {
+    // A skill is checked again and copies the 调用句 from that check.
+    const result = await copyText(entry, recheck);
+    if ("blocked" in result) {
+      flash(result.blocked);
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(entry.body);
+      await navigator.clipboard.writeText(result.text);
     } catch {
       flash("复制失败，请重试");
       return;
@@ -289,14 +397,14 @@ export function Library() {
     <EntryRow
       key={r.id}
       entry={r}
-      sub={[searching && !roleSearch && labels[r.kind], r.summary]
+      sub={[searching && !roleSearch && labels[r.kind], skillLine(r)]
         .filter(Boolean)
         .join(" · ")}
       active={r.id === selected?.id}
       copied={copiedId === r.id}
       select={() => open(r.id)}
       // Enter does what it does in the HUD: copy assets, open structure.
-      copy={copiesBody(r) ? () => void copy(r) : undefined}
+      copy={rowCopies(r, decide(r)) ? () => void copy(r) : undefined}
       hover={r.kind === "roles" ? undefined : hover(r.id)}
     />
   );
@@ -312,10 +420,8 @@ export function Library() {
           // Peel one layer per press; with nothing left, put the library away.
           if (preferences) setPreferences(false);
           else if (id && !listLayout) back();
-          else if (query) {
-            setQuery("");
-            setId("");
-          } else void hideWindow().catch(() => {});
+          else if (query || filtering) clearSkillSearch();
+          else void hideWindow().catch(() => {});
         }
         if (!e.metaKey) return;
         const key = e.key.toLowerCase();
@@ -329,7 +435,9 @@ export function Library() {
         const target = workbench ? previewed.current : selected;
         if (
           key === "c" &&
-          target?.body &&
+          target &&
+          // Same rule as the 复制 button: a skill only with a copyable 调用句.
+          readerCopies(target, decide(target)) &&
           !(e.target instanceof HTMLInputElement) &&
           !window.getSelection()?.toString()
         ) {
@@ -377,7 +485,11 @@ export function Library() {
             <input
               ref={search}
               aria-label="搜索资料库"
-              placeholder="搜索提示词、角色、门和交付物…"
+              placeholder={
+                view === "skills"
+                  ? "搜索技能名称、别名或用途…"
+                  : "搜索提示词、角色、门和交付物…"
+              }
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -395,7 +507,7 @@ export function Library() {
                 if (e.key !== "Enter" || e.repeat || !searching) return;
                 // Same as the HUD: the top result's main action.
                 const first = rows[0];
-                if (first && copiesBody(first)) void copy(first);
+                if (first && rowCopies(first, decide(first))) void copy(first);
                 else if (first)
                   document
                     .querySelector<HTMLElement>(".collection .row-main")
@@ -452,6 +564,17 @@ export function Library() {
               data-rows
               hidden={workbench && !listLayout}
             >
+              {skillPage && (
+                <SkillFilters
+                  skills={entries.filter((e) => e.kind === "skills")}
+                  filter={skillFilter}
+                  setFilter={(next) => {
+                    setSkillFilter(next);
+                    setId("");
+                  }}
+                  clear={searching || filtering ? clearSkillSearch : undefined}
+                />
+              )}
               {!listLayout ? (
                 <Matrix entries={entries} open={open} />
               ) : rows.length ? (
@@ -469,9 +592,17 @@ export function Library() {
                 <p className="placeholder">
                   {!ready
                     ? "正在读取目录…"
-                    : searching
+                    : searching || filtering
                       ? "没有匹配的条目"
                       : view !== "matrix" && `目录里还没有${labels[view]}`}
+                  {skillPage && (searching || filtering) && (
+                    <button
+                      className="btn btn-quiet"
+                      onClick={clearSkillSearch}
+                    >
+                      清空搜索和筛选
+                    </button>
+                  )}
                 </p>
               )}
             </div>
@@ -485,6 +616,7 @@ export function Library() {
                 back={listLayout ? undefined : back}
                 backRef={backButton}
                 counts={counts}
+                decide={decide}
                 copiedId={copiedId}
                 copy={(entry) => void copy(entry)}
                 openNotion={(entry) => void openNotion(entry)}
@@ -504,11 +636,21 @@ export function Library() {
                     !listLayout,
                   )}
                   copied={copiedId === selected.id}
-                  copy={() => void copy(selected)}
+                  copy={
+                    readerCopies(selected, decide(selected))
+                      ? () => void copy(selected)
+                      : undefined
+                  }
+                  copyName={copyName(selected)}
                   openNotion={() => void openNotion(selected)}
                   close={listLayout ? undefined : back}
                   closeRef={backButton}
                 >
+                  <SkillFacts
+                    entry={selected}
+                    decision={decide(selected)}
+                    entries={entries}
+                  />
                   {selected.kind === "stages" && (
                     <nav className="links">
                       {entries
