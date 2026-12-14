@@ -9,34 +9,68 @@ import {
   schemaVersion,
   sourceLibraries,
 } from "../../src/org/catalog-contract.ts";
+import { isReverseSchema, reverseRelationFields } from "./role-relation.ts";
 
 /** NOTION_<LIBRARY>_DATA_SOURCE_ID, e.g. NOTION_RACI_DATA_SOURCE_ID. */
 export const sourceIdVariable = (library: string) =>
   `NOTION_${library.toUpperCase()}_DATA_SOURCE_ID`;
 
-export async function readNotionSnapshot(env: NodeJS.ProcessEnv) {
+/** Reads every library; `client` replaces the Notion client in tests. */
+export async function readNotionSnapshot(
+  env: NodeJS.ProcessEnv,
+  client?: Client,
+) {
   const missing = [
     "NOTION_TOKEN",
     ...sourceLibraries.map(sourceIdVariable),
   ].filter((name) => !env[name]);
   if (missing.length) throw Error(`Set ${missing.join(", ")}`);
-  const notion = new Client({
-    auth: env.NOTION_TOKEN,
-    logLevel: LogLevel.ERROR,
-    logger: () => {},
-  });
+  const notion =
+    client ??
+    new Client({
+      auth: env.NOTION_TOKEN,
+      logLevel: LogLevel.ERROR,
+      logger: () => {},
+    });
   const libraries: Record<string, unknown> = {};
+  // roles.提示词 is read in full only when prompts.角色 is legacy text, so a
+  // native relation never depends on the reverse field.
+  // The prompts schema read here is the one used below, so both agree.
+  let promptsSource: Awaited<ReturnType<typeof notion.dataSources.retrieve>>;
+  try {
+    promptsSource = await notion.dataSources.retrieve({
+      data_source_id: env[sourceIdVariable("prompts")]!,
+    });
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error
+        ? error.code
+        : "invalid response";
+    throw Error(`prompts: Notion read failed (${code})`, { cause: error });
+  }
+  const reverse =
+    "properties" in promptsSource && isReverseSchema(promptsSource.properties);
   for (const library of sourceLibraries) {
     try {
-      const dataSource = await notion.dataSources.retrieve({
-        data_source_id: env[sourceIdVariable(library)]!,
-      });
+      const dataSource =
+        library === "prompts"
+          ? promptsSource
+          : await notion.dataSources.retrieve({
+              data_source_id: env[sourceIdVariable(library)]!,
+            });
       if (!("properties" in dataSource))
         throw Error("data source schema unavailable");
       const pages = await collectPaginatedAPI(notion.dataSources.query, {
         data_source_id: dataSource.id,
       });
-      const names = Object.keys(catalogFields[library]);
+      const names = [
+        ...Object.keys(catalogFields[library]),
+        ...((reverse &&
+          (reverseRelationFields as Record<string, readonly string[]>)[
+            library
+          ]) ||
+          []),
+      ];
       for (const page of pages) {
         if (!isFullPage(page))
           throw Error("data source returned a partial page");
