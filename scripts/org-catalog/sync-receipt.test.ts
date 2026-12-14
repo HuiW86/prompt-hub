@@ -192,7 +192,8 @@ describe("signed publish marker and local sync receipt", () => {
     expect(await receiptText()).toBe(first);
     expectRefused(await pull(T0 + 61 * minute), /older than 60 minutes/);
     expect(await receiptText()).toBeNull();
-  });
+    // Three full pulls of real Git I/O; slower machines exceeded the 5s default.
+  }, 20_000);
 
   it("advances on a new upstream success even when the catalog is unchanged", async () => {
     await pull(T0 + minute);
@@ -208,7 +209,9 @@ describe("signed publish marker and local sync receipt", () => {
       },
     });
     expect(await head()).toBe(revision);
-  });
+    // Two pulls plus a publish and push of real Git I/O; slower machines
+    // exceeded the 5s default.
+  }, 20_000);
 
   it("publishes and syncs a change to an existing catalog file", async () => {
     await pull(T0 + minute);
