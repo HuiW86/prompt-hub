@@ -1,13 +1,25 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
+  link,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rename,
   rm,
+  unlink,
   writeFile,
 } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import {
   catalogFields,
   catalogLibraries,
@@ -454,7 +466,7 @@ export async function writeCatalog(
   commitMessage?: string,
   withdrawalPlan?: string,
 ) {
-  if (withdrawalPlan) await clearPlan(withdrawalPlan, root);
+  if (withdrawalPlan) await checkPlanPath(withdrawalPlan, root);
   const { rows, notes, withdrawals } = buildCatalog(snapshot);
   const changes: string[] = [];
   try {
@@ -563,19 +575,60 @@ type Plan =
       generation: string;
     };
 
-/** The plan lives outside the org repo, and a failed run leaves none behind. */
-async function clearPlan(plan: string, root: string) {
-  const path = relative(resolve(root), resolve(plan));
-  if (!path || (!path.startsWith("..") && !isAbsolute(path)))
-    throw Error("--withdrawal-plan must be outside the org repo");
-  await rm(plan, { force: true });
+/** The path with every existing ancestor resolved through symlinks. */
+async function realPath(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch (error) {
+    const parent = dirname(path);
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || parent === path)
+      throw error;
+    return join(await realPath(parent), basename(path));
+  }
 }
 
-/** Written last, by rename, so it names only a catalog already in place. */
+const inside = (root: string, path: string) => {
+  const rest = relative(root, path);
+  return (
+    !rest ||
+    (rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest))
+  );
+};
+
+/**
+ * The plan must be a new file outside the org repo, also once symlinks are
+ * resolved: an existing file there is never removed or replaced, so a plan
+ * left at that path can only come from a run that succeeded.
+ */
+async function checkPlanPath(plan: string, root: string) {
+  if (
+    inside(resolve(root), resolve(plan)) ||
+    inside(await realPath(resolve(root)), await realPath(resolve(plan)))
+  )
+    throw Error("--withdrawal-plan must be outside the org repo");
+  const existing = await lstat(plan).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (existing) throw Error("--withdrawal-plan must name a new file");
+}
+
+/**
+ * Written last, so it names only a catalog already in place: through a
+ * temporary file of its own, created exclusively, then linked to the plan
+ * path, which fails rather than replace a file that appeared meanwhile.
+ */
 async function writePlan(plan: string, data: Plan) {
-  const partial = `${plan}.partial`;
-  await writeFile(partial, json(data));
-  await rename(partial, plan);
+  const partial = join(
+    dirname(plan),
+    `.${basename(plan)}.${randomUUID()}.partial`,
+  );
+  await writeFile(partial, json(data), { flag: "wx" });
+  try {
+    await link(partial, plan);
+  } finally {
+    await unlink(partial);
+  }
 }
 
 /**

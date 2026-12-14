@@ -4,10 +4,11 @@ import {
   readdir,
   readFile,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeCatalog } from "./generate";
 import { buildOrgPlugins, loadOrgCatalog } from "../org-plugins/generate";
@@ -665,7 +666,6 @@ describe("Notion catalog generator", () => {
           error: RegExp,
         ) => {
           const plan = planPath();
-          await writeFile(plan, "stale");
           const before = await contents(dir);
           await expect(
             writeCatalog(snapshot, dir, join(dir, "message.txt"), plan),
@@ -673,7 +673,11 @@ describe("Notion catalog generator", () => {
           expect(await contents(dir)).toEqual(before);
           expect(await readdir(dir)).toEqual(["catalog"]);
           await expect(readFile(plan)).rejects.toThrow(/ENOENT/);
+          expect(await partials()).toEqual([]);
         };
+        /** Temporary plan files left beside the plans. */
+        const partials = async () =>
+          (await readdir(root)).filter((name) => name.endsWith(".partial"));
 
         it("writes a normal plan when the sync goes through", async () => {
           const dir = await seeded(many(3));
@@ -802,6 +806,52 @@ describe("Notion catalog generator", () => {
           ).rejects.toThrow(/outside the org repo/);
           expect(await bytes(dir)).toEqual(before);
           expect(await readdir(dir)).toEqual(["catalog"]);
+        });
+
+        it("refuses paths that only look outside the repo, or reach it through a symlink", async () => {
+          const dir = await seeded(many(3));
+          const before = await bytes(dir);
+          const alias = join(root, "alias");
+          await symlink(dir, alias);
+          const catalogAlias = join(root, "catalog-alias");
+          await symlink(join(dir, "catalog"), catalogAlias);
+          for (const plan of [
+            join(dir, "..notes"),
+            join(alias, "plan.json"),
+            join(catalogAlias, "plan.json"),
+          ])
+            await expect(
+              writeCatalog(many(3), dir, undefined, plan),
+            ).rejects.toThrow(/outside the org repo/);
+          // The repo itself reached through the alias.
+          await expect(
+            writeCatalog(many(3), alias, undefined, join(dir, "p.json")),
+          ).rejects.toThrow(/outside the org repo/);
+          expect(await bytes(dir)).toEqual(before);
+          expect(await readdir(dir)).toEqual(["catalog"]);
+        });
+
+        it("never removes or replaces a file at or beside the plan path", async () => {
+          const dir = await seeded(many(3));
+          const before = await bytes(dir);
+          // An existing plan, file or dangling symlink, is refused and kept.
+          const kept = planPath();
+          await writeFile(kept, "keep");
+          const dangling = planPath();
+          await symlink(join(root, "nowhere"), dangling);
+          for (const plan of [kept, dangling])
+            await expect(
+              writeCatalog(many(3), dir, undefined, plan),
+            ).rejects.toThrow(/must name a new file/);
+          expect(await readFile(kept, "utf8")).toBe("keep");
+          expect(await bytes(dir)).toEqual(before);
+          // A file named like a fixed temporary path is left alone.
+          const plan = planPath();
+          await writeFile(`${plan}.partial`, "mine");
+          await writeCatalog(many(3), dir, undefined, plan);
+          expect(await readFile(`${plan}.partial`, "utf8")).toBe("mine");
+          expect(JSON.parse(await readFile(plan, "utf8")).mode).toBe("normal");
+          expect(await partials()).toEqual([`${basename(plan)}.partial`]);
         });
       });
     });
