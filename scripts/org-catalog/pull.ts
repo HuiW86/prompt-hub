@@ -1,6 +1,5 @@
 import { createPublicKey, randomBytes, type KeyObject } from "node:crypto";
 import {
-  mkdir,
   mkdtemp,
   open,
   readFile,
@@ -8,7 +7,6 @@ import {
   rename,
   rm,
   stat,
-  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
@@ -17,14 +15,16 @@ import { parseArgs } from "node:util";
 import {
   contentDigest,
   git,
-  gitBytes,
   hex,
-  markerSigned,
+  anySigned,
   markerFile,
   maxAgeMs,
-  parseMarker,
+  parseAnyMarker,
   publishPaths,
   publisher,
+  stageCommit,
+  trustedPublish,
+  withdrawalProblems,
 } from "./marker.ts";
 import { inspectCatalog, verifyOutput } from "./preflight.ts";
 import { changedPaths } from "./publish.ts";
@@ -181,17 +181,6 @@ async function refuseLocalEdits(checkout: string) {
 
 const candidateRef = "refs/prompt-hub/org-candidate";
 
-/** Writes the candidate's catalog files into an isolated directory for checking. */
-async function stage(checkout: string, revision: string, dir: string) {
-  await mkdir(join(dir, "catalog"));
-  for (const path of publishPaths) {
-    const bytes = await attempt(`${path} is missing from the candidate`, () =>
-      gitBytes(checkout, ["cat-file", "blob", `${revision}:${path}`]),
-    );
-    await writeFile(join(dir, path), bytes);
-  }
-}
-
 /**
  * Checks the fetched candidate commit entirely from Git objects, staged outside
  * the checkout. Nothing here moves HEAD or touches the work tree.
@@ -229,27 +218,52 @@ async function checkCandidate(
   if (touched.some((path) => !publishPaths.includes(path)))
     refuse("Upstream head changes files outside the catalog");
 
-  await stage(checkout, revision, staged);
-  const marker = parseMarker(await readFile(join(staged, markerFile), "utf8"));
-  if (!marker) return refuse("Publish marker is malformed");
-  if (!markerSigned(marker, key)) refuse("Publish marker signature is invalid");
+  const candidate = join(staged, "candidate");
+  await attempt("The candidate lacks a catalog file or the marker", () =>
+    stageCommit(checkout, revision, candidate),
+  );
+  const parsed = parseAnyMarker(
+    await readFile(join(candidate, markerFile), "utf8"),
+  );
+  if (!parsed) return refuse("Publish marker is malformed");
+  if (!anySigned(parsed, key)) refuse("Publish marker signature is invalid");
+  const { marker } = parsed;
   if (marker.parent !== parentList[0])
     refuse("Publish marker belongs to another commit");
   if (Math.floor(marker.publishedAtMs / 1000) !== Number(committedAt))
     refuse("Publish marker time does not match its commit");
-  if ((await contentDigest(staged)) !== marker.contentSha256)
+  if ((await contentDigest(candidate)) !== marker.contentSha256)
     refuse("Catalog content does not match the signed digest");
-  const problems = await verifyOutput(staged);
+  const problems = await verifyOutput(candidate);
   if (problems.length) refuse(problems.join("; "));
-  const { states } = await inspectCatalog(staged);
+  const { states } = await inspectCatalog(candidate);
   const generation = states.find((state) => state.format === "current")!
     .generation as string;
   if (generation !== marker.generation)
     refuse("Publish marker names another generation");
+  if (parsed.kind === "withdrawal-only") {
+    // Re-check the parent publish this withdrawal claims to shrink, from Git
+    // objects: its exact signed marker, its time, and a pure row subset.
+    const previous = join(staged, "previous");
+    const trusted = await trustedPublish(
+      checkout,
+      parentList[0],
+      key,
+      previous,
+    ).catch((error: Error) => refuse(`Withdrawal base: ${error.message}`));
+    if (trusted.markerSha256 !== parsed.marker.previousMarkerSha256)
+      refuse("Withdrawal names another previous marker");
+    if (trusted.parsed.marker.generation !== parsed.marker.previousGeneration)
+      refuse("Withdrawal names another previous generation");
+    if (trusted.parsed.marker.publishedAtMs !== marker.publishedAtMs)
+      refuse("Withdrawal does not carry the previous publish time");
+    const shrink = await withdrawalProblems(previous, candidate);
+    if (shrink.length) refuse(`Withdrawal is not a pure removal: ${shrink[0]}`);
+  }
   if (marker.publishedAtMs > nowMs) refuse("Publish marker is from the future");
   if (nowMs - marker.publishedAtMs > maxAgeMs)
     refuse("Publish marker is older than 60 minutes");
-  return { marker, generation };
+  return { marker, generation, withdrawal: parsed.kind === "withdrawal-only" };
 }
 
 /** Every check of one pull; throws SyncRefused on the first that fails. */
@@ -316,16 +330,20 @@ async function pullAndCheck(
         revision,
       ]),
     );
-  const { marker, generation } = await checkCandidate(
+  const { marker, generation, withdrawal } = await checkCandidate(
     options,
     key,
     revision,
     staged,
   );
+  // A withdrawal keeps its parent's time, so it may equal the last receipt's
+  // time (and the receipt keeps that deadline); it may never be older.
   if (
     previous &&
     previous.revision !== revision &&
-    marker.publishedAtMs <= previous.syncedAtMs
+    (withdrawal
+      ? marker.publishedAtMs < previous.syncedAtMs
+      : marker.publishedAtMs <= previous.syncedAtMs)
   )
     refuse("Publish marker is not newer than the last receipt");
 
