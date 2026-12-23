@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::ErrorKind;
+use std::io::{BufReader, ErrorKind};
 use std::path::Path;
 use std::process::Command;
 
@@ -68,7 +68,10 @@ pub fn read_catalog(root: &Path, known_revision: Option<&str>) -> Result<Option<
             Err(e) if e.kind() == ErrorKind::NotFound => continue,
             Err(e) => return Err(format!("{name}: {e}")),
         };
-        let catalog_file = serde_json::from_reader(file).map_err(|e| format!("{name}: {e}"))?;
+        // serde_json::from_reader on an unbuffered File issues a read syscall per
+        // byte; buffer it (catalog files are read on every HUD wake).
+        let catalog_file =
+            serde_json::from_reader(BufReader::new(file)).map_err(|e| format!("{name}: {e}"))?;
         let items = match catalog_file {
             CatalogFile::Legacy(items) => items,
             CatalogFile::Versioned(catalog) => {
