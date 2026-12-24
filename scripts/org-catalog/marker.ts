@@ -334,10 +334,19 @@ export async function trustedPublish(
   key: KeyObject,
   dir: string,
 ) {
-  const [parents, committer, committedAt] = (
-    await git(repo, ["log", "-1", "--format=%P%n%ce%n%ct", revision])
+  const [committer, committedAt] = (
+    await git(repo, ["log", "-1", "--format=%ce%n%ct", revision])
   ).split("\n");
-  const parentList = parents.split(" ").filter(Boolean);
+  // Parents come from the raw commit header: in a shallow clone, such as the
+  // workflow's depth-1 checkout, `git log` reports a boundary commit as
+  // parentless.
+  const [header] = (await git(repo, ["cat-file", "commit", revision])).split(
+    "\n\n",
+    1,
+  );
+  const parentList = [...header.matchAll(/^parent ([0-9a-f]+)$/gm)].map(
+    (match) => match[1],
+  );
   if (parentList.length !== 1)
     throw Error("Previous publish is not a single-parent commit");
   if (committer !== publisher.email)

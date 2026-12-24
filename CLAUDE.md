@@ -64,7 +64,7 @@ pnpm bench:hotkey-wake                                    # show()+set_focus() R
 
 ### 冷区（仅显式查询时取）
 - 已冻结的旧设计文档（ADR-038）：`03-product-spec`（v0.35）、`04-user-flows`、`05-design-spec`（v0.29）、`06-prd`（v0.19）、`07-features`（v1.37）、`08-sitemap`、`10-ops-spec`、`11-test-spec`
-- `docs/MANIFEST.md`（v1.25）— 全文件清单
+- `docs/MANIFEST.md`（v1.26）— 全文件清单
 - `docs/design/CHANGELOG.md`、git history — 变更追溯
 - `~/Vault/知识库/方案模板/产品文档体系方法论.md` v1.3 — 文档体系治理与重写模板
 
@@ -188,6 +188,6 @@ AI 不得擅自起草人主笔文档（spec / constitution），可起草共创 
 
 - **重构**：总方案 [[2026-12-02-refactor-master-plan]] v1.1 active（2026-12-03 HuiW86 签字，先做工具再填内容）；ADR-036、037、038、039、040 Accepted；宪法 v2.0 ratified、01-spec v1.0 active（2026-12-02 HuiW86 签字）。当前里程碑见 issue #63。
 - **Notion**：组织结构骨架已建（业务域、生命周期阶段与门、交付物、角色分工 RACI、流程模板），M1 按 ADR-037 调整。
-- **发版与本机安装版**：M3 已切换，最新发布为 `v0.4.1`（2026-12-09）；本机安装版 2026-12-14 核实为 0.4.1（`Info.plist`），M-02 能力尚未合并、未启用。重构前的版本与安装记录见 CHANGELOG 与 `docs/website-tab/evidence/local-install-2026-09-24.md`。
-- **M-02 技能取用**：工作单 #86–#91，验收契约在 PR #92（未合并）；ADR-044 契约已获批（#86 回执），所在 PR #93 未合并，生产 Notion 写入与启用技能未获批。
+- **发版与本机安装版**：M3 已切换，最新发布为 `v0.4.1`（2026-12-09）；本机安装版 2026-12-14 核实为 0.4.1（`Info.plist`）。`v0.4.1` 不含 M-02。重构前的版本与安装记录见 CHANGELOG 与 `docs/website-tab/evidence/local-install-2026-09-24.md`。
+- **M-02 技能取用**：代码已于 2026-12-14 合并到 `main`（PR #112、#115、#117），尚未发版，也未在生产验收；目录同步工作流已手动停用；0.4.1 读不了新目录格式，恢复同步前要先发新版。剩余工作在 #91，验收契约在 `specs/milestones/M-02/milestone.md`。
 - **下一动作**：见 [[HANDOFF#Next-Actions]]
