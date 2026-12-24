@@ -28,6 +28,8 @@ related:
 
 `Accepted`，2026-12-14 02:17 UTC（北京时间 10:17） HuiW86 批准（[#86 批准回执](https://github.com/HuiW86/prompt-hub/issues/86#issuecomment-7685395307)）。批准对象是提交 `9410084` 的本 ADR 全文，同意检查通过后继续 I-03（#88）。
 
+> 后续（2026-12-24 核对）：本 ADR 已随 PR #112 于 2026-12-14 合并；技能库已有九个新列。下表是批准当时的授权范围，保留原文；当前进度见 [#91](https://github.com/HuiW86/prompt-hub/issues/91) 与 [reconciliation.md](../skill-index/reconciliation.md)。
+
 批准只覆盖契约与后续工程实施，下列事项**未获批**，仍按 §5.5 各自另行授权：
 
 | 事项 | 状态 |

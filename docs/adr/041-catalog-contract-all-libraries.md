@@ -73,10 +73,10 @@ related:
 
 ### 5.4 上线顺序
 
-0.4.0 及更早的应用只接受角色、提示词两个带信封的库。新格式的目录一旦推到组织仓库，旧应用会拒绝读取。顺序如下：
+0.4.1 及更早的应用只接受角色、提示词两个带信封的库。新格式的目录一旦推到组织仓库，旧应用会拒绝读取。顺序如下：
 
 1. 合并本 ADR 的实现，发布读取新格式的应用版本，本机升级。
-2. 在 GitHub 仓库变量中补齐 6 个数据源 ID：`NOTION_STAGES_ / DELIVERABLES_ / FLOWS_ / SKILLS_ / RESOURCES_ / RACI_DATA_SOURCE_ID`，同时修复 `ORG_REPO_TOKEN`（工作流目前卡在「验证目标仓库为私有」这一步）。
+2. （PR #117 起数据源 ID 改存 Secrets，合计 11 个，以 `scripts/org-catalog/README.md` 为准）在 GitHub 仓库变量中补齐 6 个数据源 ID：`NOTION_STAGES_ / DELIVERABLES_ / FLOWS_ / SKILLS_ / RESOURCES_ / RACI_DATA_SOURCE_ID`，同时修复 `ORG_REPO_TOKEN`（工作流目前卡在「验证目标仓库为私有」这一步）。
 3. 手动触发一次工作流，核对提交里列出的增删改。
 
 变量缺任何一个，生成器都会直接报错退出，不会写出半套目录。

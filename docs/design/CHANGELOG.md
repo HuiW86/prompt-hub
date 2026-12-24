@@ -14,6 +14,14 @@ description: prompt-hub 设计文档体系变更日志——记录文档结构�
 
 ---
 
+## 2026-12-24（四）— 清理过期文档
+
+- `修改` `HANDOFF.md`、`CLAUDE.md` §7、ADR-044 §2、`docs/skill-index/reconciliation.md`：M-02 已合并、未发版、同步已停用；技能库九个新列已建
+- `修改` ADR-041 §5.4、`scripts/org-catalog/README.md`：读不了八库新格式的版本由「0.4.0 及更早」更正为「0.4.1 及更早」（PR #80 在 `v0.4.1` 发布之后才合并）
+- `修改` `docs/install.md`、`docs/workflows/mcp-install.md`：按 v0.4.1 界面与只读 MCP 重写，删去已移除的编辑、导入导出和数据库路径
+- `修改` `docs/MANIFEST.md`（v1.26）与 `docs/design/README.md`：补登 ADR-041～044 与 M-02，标明哪些文档已冻结
+- `修改` `docs/design/CLAUDE-DESIGN.md`、`docs/workflows/claude-design-prompts.md`：上游已冻结或被取代，状态改为 frozen，正文不动
+
 ## 2026-12-12（六）— 从对话记录沉淀提示词（第一版）
 
 - `新增` ADR-043（Accepted，2026-12-12 HuiW86 签字）：原始对话只在本机处理，使用者逐条确认后才以「待过滤」写进 Notion 提示词库
