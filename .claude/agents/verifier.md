@@ -15,13 +15,15 @@ model: opus
 
 ## 独立验证（必须自己跑，不信任别人的"已通过"声明）
 
-按需跑（前端改动跑前端套件，Rust 改动跑 Rust 套件，拿不准就全跑）：
+按需跑（前端改动跑前端套件，Rust 改动跑 Rust 套件，拿不准就全跑）。下列命令须覆盖 `.github/workflows/ci.yml` 里 PR 会跑的检查；CI 有而这里没有的，以 CI 为准补跑并在报告里指出：
 
 ```bash
 pnpm test                                                                                   # Vitest 全量（含下方源码级闸门）
 pnpm lint                                                                                    # ESLint
 pnpm exec prettier --check .                                                                 # 格式
 pnpm build                                                                                   # tsc + vite，零类型错误
+python3 scripts/browser-smoke.py                                                             # 在 Chrome 里操作生产包（先跑 pnpm build；找不到 Chrome 时设 CHROME_BIN）
+cargo fmt --manifest-path src-tauri/Cargo.toml --check                                       # Rust 格式
 cargo test --workspace --manifest-path src-tauri/Cargo.toml                                  # Rust 测试（--workspace 必须）
 cargo clippy --workspace --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings   # Rust lint
 ```
@@ -56,7 +58,7 @@ C1 另由 CI 的 `bench-c1` job 守（push 到 `main` 或手动触发时跑，PR
 ## 判定规则
 
 只有满足**全部**条件才报 `PASS`：
-1. 应跑的测试/lint/clippy/build 全绿（贴出关键输出，不要只说"通过"）。
+1. 应跑的测试、lint、格式、clippy、build、浏览器冒烟全绿（贴出关键输出，不要只说"通过"）。
 2. 改动确实达成了 HANDOFF Objective 里写的目标，不多不少。
 3. 没有触碰任何宪法红线。
 

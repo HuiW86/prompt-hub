@@ -14,6 +14,12 @@ description: prompt-hub 设计文档体系变更日志——记录文档结构�
 
 ---
 
+## 2026-12-23 — verifier 补齐 CI 会拦的检查
+
+- **修改** `.claude/agents/verifier.md`，加入 `scripts/browser-smoke.py` 和 `cargo fmt --check`，并要求命令覆盖 CI 在 PR 上跑的检查，避免 verifier 报 PASS 而 CI 失败。
+
+---
+
 ## 2026-12-19 — 补齐 verifier 的 A2 检查（#38）
 
 - **修改** `.claude/agents/verifier.md`，补查服务端依赖和已有请求的行为变化，避免把更新链的有限豁免套用到新增载荷或静默联网。
