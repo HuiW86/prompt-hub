@@ -22,6 +22,34 @@ description: prompt-hub 设计文档体系变更日志——记录文档结构�
 - `修改` `docs/MANIFEST.md`（v1.26）与 `docs/design/README.md`：补登 ADR-041～044 与 M-02，标明哪些文档已冻结
 - `修改` `docs/design/CLAUDE-DESIGN.md`、`docs/workflows/claude-design-prompts.md`：上游已冻结或被取代，状态改为 frozen，正文不动
 
+## 2026-12-23 — verifier 补齐 CI 会拦的检查
+
+- **修改** `.claude/agents/verifier.md`，加入 `scripts/browser-smoke.py` 和 `cargo fmt --check`，并要求命令覆盖 CI 在 PR 上跑的检查，避免 verifier 报 PASS 而 CI 失败。
+
+---
+
+## 2026-12-19 — 补齐 verifier 的 A2 检查（#38）
+
+- **修改** `.claude/agents/verifier.md`，补查服务端依赖和已有请求的行为变化，避免把更新链的有限豁免套用到新增载荷或静默联网。
+
+---
+
+## 2026-12-17（四）— verifier 按宪法 v2.0 判卷（issue #38 收尾）
+
+### 变更内容
+
+- **修改** `.claude/agents/verifier.md`：删去按宪法 v1.x 写死的三条检查（B1 三层资产 / B2 AlignmentPhrase 物理分离 / A2 仅豁免 updater），改为：
+  - 每次完整读宪法现行版本，本文件不复述条款；
+  - 对 v2.0 的十条铁律（A1–A3、B1–B3、C1、D1–D2、E1）逐条给出查法；
+  - 列出现存的源码级闸门（token-gate / ipc-contract / doc-refs-gate）与 CI 的 `bench-c1`；
+  - 改动若动了闸门本身或豁免清单，须有依据。
+
+### 变更原因
+
+ADR-038 把 verifier 列为保留的工程守门，但内容一直停在旧宪法：宪法 v2.0（2026-12-02）重写了 B、D 两组，旧产品层（三层资产、对齐话术）已在 PR #76 删除，verifier 仍在检查已不存在的概念。新铁律 B1（应用只读）、B2（术语有出处）、B3（一字段一维度）、D2（不运行任务）都没被检查。这正是 #38 发现的「按旧宪法判卷」问题；#38 的其余内容已由 ADR-038 的 M0 入口改写取代（PR #48 随之关闭）。
+
+---
+
 ## 2026-12-12（六）— 从对话记录沉淀提示词（第一版）
 
 - `新增` ADR-043（Accepted，2026-12-12 HuiW86 签字）：原始对话只在本机处理，使用者逐条确认后才以「待过滤」写进 Notion 提示词库
