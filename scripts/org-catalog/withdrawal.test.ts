@@ -255,6 +255,25 @@ describe("withdrawal-only publish and pull", { timeout: 20_000 }, () => {
     });
   });
 
+  it("signs a withdrawal in a depth-1 clone, as the sync workflow checks out", async () => {
+    await rm(work, { recursive: true, force: true });
+    await git(base, [
+      "clone",
+      "--quiet",
+      "--depth=1",
+      `file://${upstream}`,
+      work,
+    ]);
+    // Git hides the boundary commit's parent here.
+    expect(await git(work, ["log", "-1", "--format=%P"])).toBe("");
+    const { revision, marker } = await withdraw(T0 + 5 * minute);
+    expect(marker.parent).toBe(first.revision);
+    expect(await pull(T0 + 6 * minute)).toMatchObject({
+      status: "synced",
+      receipt: { revision, syncedAtMs: T0 },
+    });
+  });
+
   it("chains a second withdrawal on the first, still at the original time", async () => {
     await withdraw(T0 + 5 * minute);
     const { marker } = await withdraw(T0 + 10 * minute, (library, file) => {

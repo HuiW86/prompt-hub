@@ -131,6 +131,10 @@ fn hex(value: &str, len: usize) -> bool {
 /// Opens `path` only when it is a regular file (never a FIFO or device, which
 /// would block or stream) and reads at most `limit` bytes of it.
 fn read_regular(path: &Path, limit: u64) -> std::io::Result<String> {
+    String::from_utf8(read_regular_bytes(path, limit)?).map_err(|_| ErrorKind::InvalidData.into())
+}
+
+fn read_regular_bytes(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
     if !fs::symlink_metadata(path)?.is_file() {
         return Err(ErrorKind::InvalidInput.into());
     }
@@ -138,9 +142,24 @@ fn read_regular(path: &Path, limit: u64) -> std::io::Result<String> {
     if !file.metadata()?.is_file() {
         return Err(ErrorKind::InvalidInput.into());
     }
-    let mut text = String::new();
-    file.take(limit).read_to_string(&mut text)?;
-    Ok(text)
+    let mut bytes = Vec::new();
+    file.take(limit).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// The first MAX_SKILL_BYTES of a SKILL.md. The cut may fall inside a
+/// multi-byte character, so an incomplete last character is dropped; invalid
+/// UTF-8 anywhere else is still an error.
+fn read_skill_head(path: &Path) -> std::io::Result<String> {
+    let mut bytes = read_regular_bytes(path, MAX_SKILL_BYTES)?;
+    if bytes.len() as u64 == MAX_SKILL_BYTES {
+        if let Err(e) = std::str::from_utf8(&bytes) {
+            if e.error_len().is_none() {
+                bytes.truncate(e.valid_up_to());
+            }
+        }
+    }
+    String::from_utf8(bytes).map_err(|_| ErrorKind::InvalidData.into())
 }
 
 /// The receipt, when it is valid, not from the future, and names the
@@ -197,7 +216,7 @@ fn read_entry(root: &Path, entry: &Path, dir_name: &str) -> Entry {
         Err(e) if e.kind() == ErrorKind::NotFound => return Entry::Skip,
         Err(_) => return Entry::Unreadable,
     };
-    let Ok(head) = read_regular(&file, MAX_SKILL_BYTES) else {
+    let Ok(head) = read_skill_head(&file) else {
         return Entry::Unreadable;
     };
     let front = frontmatter(&head);
@@ -435,6 +454,28 @@ mod tests {
             !json.contains(base.to_str().unwrap()),
             "path leaked: {json}"
         );
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn a_long_chinese_skill_is_read_wherever_the_cut_falls() {
+        let base = tempdir("long");
+        let root = base.join("skills");
+        // Three byte offsets, so the cut lands on every position of a character.
+        for pad in 0..3 {
+            let text = format!(
+                "---\nname: s{pad}\nversion: V1\n---\n{}{}",
+                "a".repeat(pad),
+                "汉".repeat(30_000)
+            );
+            write(&root.join(format!("s{pad}/SKILL.md")), &text);
+        }
+        fs::create_dir_all(root.join("broken")).unwrap();
+        fs::write(root.join("broken/SKILL.md"), b"---\nname: \xff\n---\n").unwrap();
+        let inventory = scan(std::slice::from_ref(&root), &base, &base);
+        let names: Vec<_> = inventory.installs.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["s0", "s1", "s2"]);
+        assert_eq!(inventory.unreadable, ["broken"]);
         fs::remove_dir_all(base).unwrap();
     }
 

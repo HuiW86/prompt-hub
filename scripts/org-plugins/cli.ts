@@ -66,3 +66,11 @@ if (result.fallbackNames.length > 0) {
     console.log(`  - [${f.kind}] ${f.title} → ${f.slug}`);
   }
 }
+if (result.withheld.length > 0) {
+  console.log(
+    `Withheld ${result.withheld.length} skill(s) that may not be distributed (ADR-044):`,
+  );
+  for (const s of result.withheld) {
+    console.log(`  - ${s.title} [${s.reasons.join(", ")}]`);
+  }
+}
