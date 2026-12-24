@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -615,6 +616,30 @@ describe("org role plugin generator", () => {
         ),
       );
       expect(pluginJson.name).toBe("product-manager");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("CLI names every withheld skill and why", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "prompt-hub-org-plugins-cli-"));
+    try {
+      const write = (library: string, rows: unknown[]) =>
+        writeFile(join(dir, `${library}.json`), JSON.stringify(rows));
+      await write("roles", [
+        { id: "role1", title: "产品经理", body: "负责需求", raci: {} },
+      ]);
+      await write("skills", [
+        { id: "skill1", title: "旧技能", body: "用途", roleId: "role1" },
+      ]);
+      const cli = spawnSync(
+        process.execPath,
+        [join(__dirname, "cli.ts"), "--catalog", dir, "--dry-run"],
+        { encoding: "utf8" },
+      );
+      expect(cli.status).toBe(0);
+      expect(cli.stdout).toMatch(/Withheld 1 skill/);
+      expect(cli.stdout).toMatch(/- 旧技能 \[not-enabled, .*unverified/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
