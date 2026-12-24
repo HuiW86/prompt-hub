@@ -1,7 +1,7 @@
 ---
 type: design-context
 project: prompt-hub
-status: active
+status: frozen  # ADR-038（2026-12-02）；上游 design-spec 已冻结、ADR-019 已被取代；冻结前 active
 version: v0.2
 created: 2026-05-24
 last_modified: 2026-06-26

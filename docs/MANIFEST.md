@@ -1,12 +1,12 @@
 ---
 type: manifest
 project: prompt-hub
-version: v1.25
+version: v1.26
 status: active
 created: 2026-05-24
-last_modified: 2026-12-02
+last_modified: 2026-12-24
 audience: [human, ai]
-description: prompt-hub 全文件清单。v1.25（2026-12-02）：重构后入口见 §0——宪法 v2.0、01-spec v1.0、ADR-036–038、重构总方案；03–08、10、11 冻结。§1 起为重构前的旧清单，只作历史
+description: prompt-hub 全文件清单。v1.26（2026-12-24）：重构后入口见 §0——宪法 v2.0、01-spec v1.0、ADR-036–044、重构总方案；03–08、10、11 冻结。§1 起为重构前的旧清单，只作历史
 related:
   - CLAUDE
   - 02-constitution
@@ -31,13 +31,21 @@ related:
 | `docs/adr/038-keep-infrastructure-rewrite-product.md` | Accepted | 重构方式与保留 / 重写 / 删除清单 |
 | `docs/adr/039-org-repo-on-github.md` | Accepted | Notion → 私有 GitHub 仓库 → Claude Code 与应用 |
 | `docs/adr/040-m4-interface.md` | Accepted | 新应用界面技术选型：React Aria（Autocomplete + ListBox、Table）、Tauri 窗口材质、系统字体与强调色 |
-| `docs/design/09-tech-stack.md` | v1.4 ratified | 基础设施技术栈，继续有效 |
+| `docs/adr/041-catalog-contract-all-libraries.md` | Proposed（代码已合并，待签字） | 组织目录 8 库与 RACI 的生成器契约 |
+| `docs/adr/042-skill-names-and-source-prompts.md` | Proposed（代码已合并，待签字） | 英文名与来源提示词 |
+| `docs/adr/043-harvest-prompts-from-own-chats.md` | Accepted | 从对话记录沉淀提示词 |
+| `docs/adr/044-skill-registry.md` | Accepted | 技能登记契约与两库对账规则 |
+| `specs/milestones/M-02/` | confirmed | 技能检索与可用性的验收契约和工作单 |
+| `docs/skill-index/` | 索引冻结，对账汇总有效 | 旧技能索引只作对账输入 |
+| `docs/design/09-tech-stack.md` | v1.5 ratified | 基础设施技术栈，继续有效 |
 | ADR 001–004、006–010、014、017、027 | Accepted | 基础设施决策，继续有效 |
 | 其余 ADR 005–035 | Superseded | 被 ADR-036 / 038 取代，只作历史 |
 | 设计文档 03–08、10、11 | frozen | 描述旧应用；需要时按方法论 v1.3 重写 |
 | `docs/standards/system-design-method.md` | v1.0 active | 体系设计方法；已迁入 Notion，以 Notion 为准 |
 | `docs/design/CHANGELOG.md`、`HANDOFF.md` | 有效 | 变更记录与跨会话断点 |
 | `docs/learnings.md`、`docs/postmortems/` | 有效 | 经验记录 |
+| `docs/install.md`、`docs/workflows/mcp-install.md`、`docs/release-runbook.md` | 有效 | 应用安装、只读 MCP 安装、发版手册 |
+| `docs/design/CLAUDE-DESIGN.md`、`docs/workflows/claude-design-prompts.md` | frozen | 派生自已冻结的 design-spec 与已被取代的 ADR-019，只作历史 |
 
 ---
 

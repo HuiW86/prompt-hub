@@ -119,7 +119,7 @@ Contents 读写权限。
    同名 Variables）；撤回开关仍是 Variables。
    单独保管 Ed25519 签名密钥，私钥 PEM 仅通过 Actions Secret `ORG_CATALOG_SIGNING_KEY` 注入。经独立渠道核对公钥指纹，将公钥 PEM 固定在本机组织仓库外。不得从候选目录引入信任。轮换时先暂停取用和发布，更新两端并验签后再恢复。
 3. **客户端与校对**：按 [ADR-041](../../docs/adr/041-catalog-contract-all-libraries.md)
-   §5.4 确认读取该目录的每台机器已升级到读取八库契约的应用版本（0.4.0 及更早
+   §5.4 确认读取该目录的每台机器已升级到读取八库契约的应用版本（0.4.1 及更早
    版本读到新格式会拒绝整份目录）。再在临时目录用真实快照或本地 Notion 读取
    运行一次并校对。
 4. **启用**：以上全部完成后 `gh workflow enable org-catalog.yml`，从默认分支
