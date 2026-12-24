@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prompt Hub 原型漏斗</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 工作台，安静、密、键盘优先
+   IDEA: 一排可替换的桌面工具抽屉，按 1–8 拉开其中一个
+   PICTURE: 原型本身占满首屏，顶部只有一条切换栏
+   COLOUR and TYPE: 白底墨色，选中与关键数字用暖黄 #ffd84a；Manrope + 系统中文
+   LAYOUT: 顶栏 + 全高工作区；窄屏时列表与详情上下堆叠 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e8ecef);--mute:light-dark(#5b6670,#9aa5ae);--line:light-dark(#e3e7ea,#262d33);--soft:light-dark(#f4f6f7,#171d22);--hi:#ffd84a;--hiInk:#101418;--r:light-dark(#101418,#e8ecef);--a:light-dark(#5b6670,#aab4bc);--c:light-dark(#dfe4e8,#2a3238)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Manrope,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:34px}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--hi);outline-offset:1px}
+.top{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h1{font-size:15px;margin:0 8px 0 0;white-space:nowrap}
+.tabs{display:flex;gap:4px;flex:1 1 320px;overflow-x:auto;scrollbar-width:none}
+.tabs button{font-size:13px;padding:4px 9px;white-space:nowrap;flex:none}
+.tabs button[aria-pressed=true]{background:var(--hi);color:var(--hiInk);border-color:var(--hi);font-weight:700}
+.tg{font-size:13px;display:flex;gap:6px;align-items:center;color:var(--mute);white-space:nowrap}
+main{flex:1;overflow:hidden;position:relative}
+.view{position:absolute;inset:0;overflow:auto}
+.foot{font-size:12px;color:var(--mute);padding:5px 12px;border-top:1px solid var(--line);display:flex;gap:14px;flex-wrap:wrap}
+input.q{width:100%;font-size:17px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.ld{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);height:100%}
+.list{overflow:auto;border-right:1px solid var(--line);padding:6px}
+.det{overflow:auto;padding:16px 20px}
+.grp{font-size:12px;color:var(--mute);margin:10px 8px 4px}
+.it{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer}
+.it .s{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+.it.on{background:var(--hi);color:var(--hiInk)}.it.on .s{color:#3a3a2a}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--mute);margin-left:6px;white-space:nowrap}
+.det h2{font-size:20px;margin:0 0 4px}
+.meta{color:var(--mute);font-size:13px;margin-bottom:10px}
+.body{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:12px 14px;font-size:14px}
+.acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;font-size:13px;color:var(--mute);align-items:center}
+.acts a{color:inherit}
+.empty{color:var(--mute);padding:20px;text-align:center}
+.mx{border-collapse:separate;border-spacing:4px;font-size:13px}
+.mx th{font-weight:700;padding:4px;text-align:center;vertical-align:bottom}
+.mx th small{display:block;font-weight:500;color:var(--mute);font-size:11px;line-height:1.3}
+.mx td{width:76px;height:32px;text-align:center;border-radius:6px;cursor:pointer}
+.mx td.rn{width:auto;text-align:left;padding:0 8px;white-space:nowrap;background:var(--soft)}
+.mx td.R{background:var(--r);color:var(--bg);font-weight:700}.mx td.A{background:var(--a);color:var(--bg)}.mx td.C{background:var(--c)}.mx td.I{border:1px solid var(--line)}
+.mx td.x{border:1px dashed var(--line);cursor:default}
+.mx td.g{border:1px solid var(--ink);font-size:12px}
+.mx .dim{opacity:.25}
+.mx td.sel{outline:3px solid var(--hi)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:100%}
+.pane{overflow:auto;padding:14px}
+.side{border-left:1px solid var(--line);overflow:auto;padding:14px 16px}
+.kv{margin:8px 0}.kv b{display:block;font-size:12px;color:var(--mute);font-weight:500}
+.wb{padding:14px 18px;outline:none}
+.wbh{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.wbh h2{margin:0;font-size:22px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+.chip{border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:12.5px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px}
+.col{border:1px solid var(--line);border-radius:10px;padding:8px;min-height:120px}
+.col h3{font-size:13px;margin:2px 4px 6px}
+.col.on{border-color:var(--hi);box-shadow:0 0 0 1px var(--hi)}
+.gapbox{border:1px dashed var(--line);border-radius:8px;color:var(--mute);font-size:12.5px;padding:8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;padding:14px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;text-align:left;background:var(--bg)}
+.card.on{border-color:var(--hi);box-shadow:0 0 0 2px var(--hi)}
+.card b{display:block;font-size:15px}.card span{font-size:12.5px;color:var(--mute)}
+.pipe{display:flex;gap:10px;padding:14px;height:100%;overflow-x:auto;scroll-snap-type:x proximity}
+.stg{flex:0 0 236px;border:1px solid var(--line);border-radius:12px;padding:10px;overflow:auto;scroll-snap-align:start;display:flex;flex-direction:column;gap:8px}
+.stg h3{margin:0;font-size:15px}
+.gate{border:1px solid var(--ink);border-radius:8px;padding:8px;font-size:12.5px;cursor:pointer}
+.mini{font-size:13px;padding:4px 6px;border-radius:6px;cursor:pointer}
+.mini:hover,.mini.on{background:var(--hi);color:var(--hiInk)}
+.wiz{max-width:980px;margin:0 auto;padding:16px}
+.opts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
+.opts button[aria-pressed=true]{background:var(--hi);color:var(--hiInk);border-color:var(--hi)}
+.tray{max-width:760px;margin:0 auto;padding:16px}
+.slot{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.slot.on{background:var(--hi);color:var(--hiInk)}
+.slot kbd{font:700 13px Manrope,sans-serif;border:1px solid currentColor;border-radius:6px;text-align:center}
+.doc{max-width:860px;margin:0 auto;padding:18px 20px 60px}
+.doc h2{font-size:22px;margin:28px 0 6px}.doc h3{font-size:16px;margin:16px 0 4px}
+.toc{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;position:sticky;top:0;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}
+.toc a{color:inherit}
+.dp{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.dp p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .15s;pointer-events:none}
+.toast.show{opacity:1}
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.35);display:none;align-items:flex-start;justify-content:center;padding:40px 12px;z-index:9}
+.ov.show{display:flex}
+.panel{background:var(--bg);border-radius:14px;max-width:980px;width:100%;max-height:85vh;overflow:auto;padding:18px}
+table.rec{border-collapse:collapse;width:100%;font-size:13px}
+table.rec th,table.rec td{border-bottom:1px solid var(--line);padding:6px;text-align:left}
+table.rec td.n{text-align:right;font-variant-numeric:tabular-nums}
+.out{color:#c0392b;font-weight:700}.keep{font-weight:700}
+.rate button{min-height:28px;padding:0 8px;margin-right:2px}
+.rate button[aria-pressed=true]{background:var(--hi);color:var(--hiInk)}
+@media(max-width:760px){.ld,.split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.side,.list{border:0;border-bottom:1px solid var(--line)}body{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>原型漏斗 · 第 1 步</h1>
+  <nav class="tabs" id="tabs" aria-label="原型"></nav>
+  <label class="tg"><input type="checkbox" id="onlyOn"> 只看已启用</label>
+  <button id="recBtn">记录与打分</button>
+</header>
+<main id="main"></main>
+<footer class="foot"><span id="hint"></span><span>数据：Notion 快照 2026-12-03 · 浏览器原型，没有全局快捷键；Alt+1–8 切换原型</span></footer>
+<div class="toast" id="toast" role="status"></div>
+<div class="ov" id="ov"><div class="panel" id="panel"></div></div>
+<script>
+{
+const DATA=/*DATA*/;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const map=a=>Object.fromEntries(a.map(x=>[x.id,x]));
+const P=map(DATA.prompts),RO=map(DATA.roles),ST=map(DATA.stages),DE=map(DATA.deliverables),SK=map(DATA.skills);
+const STAGES=[...DATA.stages].sort((a,b)=>a.order-b.order);
+const STEPS=['规划','执行','检查','改进','标准'];
+const REL={主责:'R',批准:'A',协作:'C',知会:'I'};
+const nurl=id=>'https://app.notion.com/p/'+id;
+let onlyOn=false;
+const ok=x=>!onlyOn||x.enabled==='已启用';
+const raci=(r,s)=>{const x=DATA.raci.find(z=>z[0]===r&&z[1]===s);return x?x[2]:null};
+const rolesInChart=()=>DATA.roles.filter(r=>DATA.raci.some(z=>z[0]===r.id)).filter(ok);
+const rolePrompts=r=>r.prompts.map(i=>P[i]).filter(Boolean).filter(ok);
+const roleSkills=r=>r.skills.map(i=>SK[i]).filter(Boolean).filter(ok);
+const rname=id=>RO[id]?.name.replace('（组织负责人）','')||'?';
+const OPA=()=>DATA.prompts.filter(p=>p.opa).filter(ok);
+
+/* ---------- log ---------- */
+const LK='phfunnel.v1';
+let LOG={events:[],ratings:{},pins:[]};
+try{LOG=Object.assign(LOG,JSON.parse(localStorage.getItem(LK)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(LK,JSON.stringify(LOG))}catch(e){}};
+let cur='A',t0=performance.now();
+const mark=()=>{t0=performance.now()};
+addEventListener('focus',mark);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)mark()});
+const logEv=(type,extra={})=>{LOG.events.push(Object.assign({t:Date.now(),p:cur,type},extra));save()};
+
+/* ---------- copy ---------- */
+const textOf=(k,x)=>{
+  if(k==='p')return x.body;
+  if(k==='r')return x.sys||x.pos;
+  if(k==='s')return `${x.name} · 门\n必须满足：${x.must}\n应该满足：${x.should}\n自主度：${x.autonomy}；把关人：${rname(x.keeper)}`;
+  if(k==='d')return `${x.name}\n阶段：${ST[x.stage].name}\n产出：${x.from.map(rname).join('、')}\n使用：${x.to.map(rname).join('、')}`;
+  if(k==='f')return `${x.name}：${x.stages.map(i=>ST[i].name).join(' → ')}\n适用：${x.task}\n门的自主度：${x.autonomy}`;
+  if(k==='k')return `${x.name}：${x.use}`;
+  return '';
+};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),1400)};
+function copy(k,x){
+  const txt=textOf(k,x);
+  const done=()=>{const ms=Math.round(performance.now()-t0);logEv('copy',{k,id:x.id||x.name,ms});mark();
+    toast(k==='r'&&!x.sys?'这个角色还没有系统提示词，复制了定位':'已复制：'+x.name)};
+  try{navigator.clipboard.writeText(txt).then(done,()=>fallback(txt,done))}catch(e){fallback(txt,done)}
+}
+function fallback(txt,done){const a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){toast('复制被浏览器拒绝')}a.remove()}
+
+/* ---------- search ---------- */
+const KN={p:'提示词',r:'角色',s:'阶段与门',d:'交付物',f:'流程模板',k:'技能'};
+function allItems(){
+  const L=[];
+  DATA.prompts.filter(ok).forEach(x=>L.push({k:'p',x,n:x.name,h:x.when+' '+x.owner,b:x.body,sub:(x.step||x.opa||'未分环节')}));
+  DATA.roles.filter(ok).forEach(x=>L.push({k:'r',x,n:x.name,h:x.pos,b:x.sys,sub:x.team||''}));
+  STAGES.forEach(x=>L.push({k:'s',x,n:x.name+' · 门',h:x.autonomy,b:x.must+x.should,sub:x.autonomy+' · '+rname(x.keeper)}));
+  DATA.deliverables.forEach(x=>L.push({k:'d',x,n:x.name,h:ST[x.stage].name,b:'',sub:x.from.map(rname).join('、')+' → '+x.to.map(rname).join('、')}));
+  DATA.flows.filter(ok).forEach(x=>L.push({k:'f',x,n:x.name,h:x.task,b:x.src,sub:x.stages.length+' 个阶段'}));
+  DATA.skills.filter(ok).forEach(x=>L.push({k:'k',x,n:x.name,h:x.use,b:'',sub:'技能'}));
+  return L;
+}
+function search(q,kinds){
+  const terms=q.toLowerCase().split(/\s+/).filter(Boolean);
+  if(!terms.length)return [];
+  const out=[];
+  for(const it of allItems()){
+    if(kinds&&!kinds.includes(it.k))continue;
+    let sc=0,all=true;
+    for(const t of terms){const n=it.n.toLowerCase().includes(t)?5:0,h=(it.h||'').toLowerCase().includes(t)?2:0,b=(it.b||'').toLowerCase().includes(t)?1:0;
+      if(!(n+h+b)){all=false;break}sc+=n+h+b}
+    if(all)out.push([sc,it]);
+  }
+  const ORD='prsdfk';return out.sort((a,b)=>ORD.indexOf(a[1].k)-ORD.indexOf(b[1].k)||b[0]-a[0]||a[1].n.length-b[1].n.length).map(z=>z[1]);
+}
+function recent(n=12){
+  const seen=new Set(),L=[];
+  for(const e of [...LOG.events].reverse()){if(e.type!=='copy'||seen.has(e.k+e.id))continue;seen.add(e.k+e.id);
+    const x=e.k==='p'?P[e.id]:e.k==='r'?RO[e.id]:e.k==='s'?ST[e.id]:e.k==='d'?DE[e.id]:e.k==='k'?SK[e.id]:DATA.flows.find(f=>f.name===e.id);
+    if(x&&ok(x))L.push({k:e.k,x,n:e.k==='s'?x.name+' · 门':x.name,sub:'最近使用'});if(L.length>=n)break}
+  return L;
+}
+function detailHTML(it){
+  const x=it.x,k=it.k;let h=`<h2>${esc(it.n)}</h2><div class="meta">${esc(KN[k])}${x.enabled&&x.enabled!=='已启用'?` · <span class="tag">${esc(x.enabled)}</span>`:''}</div>`;
+  if(k==='p')h+=`${x.when?`<div class="meta">什么时候用：${esc(x.when)}</div>`:''}<div class="body">${esc(x.body)}</div>`;
+  else if(k==='r')h+=`<div class="meta">${esc(x.pos)}</div><div class="body">${esc(x.sys||'（还没有系统提示词）')}</div>`;
+  else h+=`<div class="body">${esc(textOf(k,x))}</div>`;
+  const nid=x.id&&/^[0-9a-f]{32}$/.test(x.id)?x.id:null;
+  return h+`<div class="acts"><span>↵ 复制</span>${nid?`<a href="${nurl(nid)}" target="_blank" rel="noopener">在 Notion 打开</a>`:''}</div>`;
+}
+/* generic list+detail search; opts:{kinds,onEnter(it)->bool handled, showRecent} */
+function SearchUI(root,opts={}){
+  root.innerHTML=`<div style="padding:12px 12px 8px"><input class="q" placeholder="${esc(opts.ph||'搜索提示词、角色、门、交付物')}" aria-label="搜索"></div><div class="ld" style="height:calc(100% - 64px)"><div class="list" role="listbox"></div><div class="det"></div></div>`;
+  const inp=root.querySelector('input'),list=root.querySelector('.list'),det=root.querySelector('.det');
+  let items=[],sel=0,missT;
+  const draw=()=>{
+    const q=inp.value.trim();
+    items=q?search(q,opts.kinds):recent();
+    if(!items.length){list.innerHTML=`<div class="empty">${q?`没有找到“${esc(q)}”<br><a href="https://www.notion.so/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">在 Notion 中搜索</a>`:'还没有使用记录，输入关键词开始'}</div>`;det.innerHTML='';return}
+    sel=Math.min(sel,items.length-1);let g='',h='';
+    items.forEach((it,i)=>{const gg=q?KN[it.k]:'最近使用';if(gg!==g){h+=`<div class="grp">${esc(gg)}</div>`;g=gg}
+      h+=`<div class="it${i===sel?' on':''}" data-i="${i}" role="option"><span>${esc(it.n)}${it.x.enabled&&it.x.enabled!=='已启用'?'<span class="tag">未启用</span>':''}</span><span class="s">${esc(it.sub)}</span></div>`});
+    list.innerHTML=h;det.innerHTML=detailHTML(items[sel]);
+    list.querySelector('.on')?.scrollIntoView({block:'nearest'});
+  };
+  const enter=()=>{const it=items[sel];if(!it)return;if(opts.onEnter&&opts.onEnter(it))return;copy(it.k,it.x)};
+  inp.addEventListener('input',()=>{sel=0;draw();clearTimeout(missT);const q=inp.value.trim();missT=setTimeout(()=>{if(q&&!items.length)logEv('miss',{q})},900)});
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'){sel=Math.min(sel+1,items.length-1);draw();e.preventDefault()}
+    else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);draw();e.preventDefault()}
+    else if(e.key==='Enter'){enter();e.preventDefault()}
+    else if(e.key==='Escape'){if(inp.value){inp.value='';draw()}else if(opts.onEsc)opts.onEsc();logEv('back')}
+  });
+  list.addEventListener('click',e=>{const d=e.target.closest('.it');if(!d)return;sel=+d.dataset.i;draw();enter()});
+  draw();
+  return{focus:()=>inp.focus(),redraw:draw};
+}
+
+/* ---------- org matrix ---------- */
+function matrixHTML(o={}){
+  const hl=o.flow?new Set(o.flow.stages):null;
+  let h='<table class="mx"><thead><tr><th></th>'+STAGES.map(s=>`<th class="${hl&&!hl.has(s.id)?'dim':''}">${esc(s.name)}<small>${esc(s.deliv.map(d=>DE[d].name).join('、'))}</small></th>`).join('')+'</tr></thead><tbody>';
+  for(const r of rolesInChart()){
+    h+=`<tr><td class="rn" data-role="${r.id}" tabindex="0">${esc(rname(r.id))}</td>`;
+    for(const s of STAGES){const rel=raci(r.id,s.id),c=rel?REL[rel]:'x';
+      h+=`<td class="${c}${hl&&!hl.has(s.id)?' dim':''}${o.sel===r.id+s.id?' sel':''}" data-role="${r.id}" data-stage="${s.id}" title="${esc(rname(r.id)+' · '+s.name+(rel?' · '+rel:' · 无人分工'))}">${rel?c:''}</td>`}
+    h+='</tr>';
+  }
+  h+='<tr><td class="rn">门</td>'+STAGES.map(s=>`<td class="g${hl&&!hl.has(s.id)?' dim':''}${o.sel==='g'+s.id?' sel':''}" data-gate="${s.id}" tabindex="0">${esc(s.autonomy)}</td>`).join('')+'</tr></tbody></table>';
+  return h+'<p class="meta" style="margin-top:8px">R 主责 · A 批准 · C 协作 · I 知会 · 虚线 = 无人分工</p>';
+}
+function gateHTML(s){
+  return `<h2 style="font-size:18px;margin:0">${esc(s.name)} · 门</h2>
+  <div class="kv"><b>门交付物</b>${esc(s.deliv.map(d=>DE[d].name).join('、'))}</div>
+  <div class="kv"><b>必须满足</b>${esc(s.must)}</div><div class="kv"><b>应该满足</b>${esc(s.should)}</div>
+  <div class="kv"><b>自主度 · 把关人</b>${esc(s.autonomy)} · ${esc(rname(s.keeper))}</div>
+  <div class="kv"><b>门决定</b>继续 / 终止 / 暂停 / 返工</div>
+  <div class="acts"><button data-copygate="${s.id}">复制门标准</button><a href="${nurl(s.id)}" target="_blank" rel="noopener">在 Notion 打开</a></div>`;
+}
+
+/* ---------- role workbench ---------- */
+function Workbench(root,role,onBack){
+  const cols=[...STEPS,'未分环节'].map(st=>({st,items:rolePrompts(role).filter(p=>(p.step||'未分环节')===st)})).filter(c=>c.items.length||STEPS.slice(0,4).includes(c.st));
+  const pos={};for(const s of STAGES){const r=raci(role.id,s.id);if(r)(pos[r]=pos[r]||[]).push(s.name)}
+  const recv=DATA.deliverables.filter(d=>d.to.includes(role.id)),give=DATA.deliverables.filter(d=>d.from.includes(role.id));
+  const gates=STAGES.filter(s=>raci(role.id,s.id)==='主责');
+  let ci=0,ii=0;
+  const draw=()=>{
+    root.innerHTML=`<div class="wb" tabindex="0">
+    <div class="wbh"><h2>${esc(role.name)}</h2><span class="meta">${esc(role.team||'')} ${role.enabled!=='已启用'?'<span class="tag">'+esc(role.enabled)+'</span>':''}</span>
+      <button data-sys>复制系统提示词（S）</button>${onBack?'<button data-back>返回（Esc）</button>':''}</div>
+    <div class="meta">${esc(role.pos)}</div>
+    <div class="kv"><b>我在流程中的位置</b><div class="chips">${Object.entries(pos).map(([k,v])=>`<span class="chip">${esc(k)}：${esc(v.join('、'))}</span>`).join('')||'<span class="gapbox">RACI 里没有它</span>'}</div>
+      <div class="chips">${recv.map(d=>`<span class="chip">接收 ${esc(d.name)} ← ${esc(d.from.map(rname).join('、'))}</span>`).join('')}${give.map(d=>`<span class="chip">交出 ${esc(d.name)} → ${esc(d.to.map(rname).join('、'))}</span>`).join('')}${gates.map(s=>`<span class="chip">要过的门：${esc(s.name)} · ${esc(s.autonomy)}</span>`).join('')}</div></div>
+    <div class="cols">${cols.map((c,i)=>`<div class="col${i===ci?' on':''}"><h3>${esc(c.st)}</h3>${c.items.map((p,j)=>`<div class="mini${i===ci&&j===ii?' on':''}" data-c="${i}" data-j="${j}">${esc(p.name)}${p.enabled!=='已启用'?'<span class="tag">未启用</span>':''}</div>`).join('')||'<div class="gapbox">这个环节还没有提示词</div>'}</div>`).join('')}</div>
+    ${roleSkills(role).length?`<div class="kv" style="margin-top:12px"><b>技能</b><div class="chips">${roleSkills(role).map(k=>`<span class="chip" data-skill="${k.id}" style="cursor:pointer">${esc(k.name)}</span>`).join('')}</div></div>`:''}
+    <p class="meta">←→ 换环节 · ↑↓ 选 · ↵ 复制 · S 复制系统提示词${onBack?' · Esc 返回':''}</p></div>`;
+    const wb=root.querySelector('.wb');wb.focus({preventScroll:true});
+    wb.addEventListener('keydown',e=>{const c=cols[ci];
+      if(e.key==='ArrowRight'){ci=Math.min(ci+1,cols.length-1);ii=0;draw()}
+      else if(e.key==='ArrowLeft'){ci=Math.max(ci-1,0);ii=0;draw()}
+      else if(e.key==='ArrowDown'){ii=Math.min(ii+1,Math.max(c.items.length-1,0));draw()}
+      else if(e.key==='ArrowUp'){ii=Math.max(ii-1,0);draw()}
+      else if(e.key==='Enter'){if(c.items[ii])copy('p',c.items[ii])}
+      else if(e.key.toLowerCase()==='s'){copy('r',role)}
+      else if(e.key==='Escape'&&onBack){logEv('back');onBack()}
+      else return;e.preventDefault()});
+    wb.addEventListener('click',e=>{const m=e.target.closest('.mini');if(m){ci=+m.dataset.c;ii=+m.dataset.j;copy('p',cols[ci].items[ii]);draw();return}
+      if(e.target.closest('[data-sys]'))copy('r',role);if(e.target.closest('[data-back]')){logEv('back');onBack()}
+      const sk=e.target.closest('[data-skill]');if(sk)copy('k',SK[sk.dataset.skill])});
+  };
+  draw();
+}
+
+/* ---------- prototypes ---------- */
+const PROTOS={
+A:{name:'现方案',bet:'搜索＋组织图＋角色工作台',render(v){
+  v.innerHTML='<div style="height:100%;display:flex;flex-direction:column"><div id="aS" style="position:relative;padding:12px 12px 0"><input class="q" placeholder="搜索提示词、角色、门、交付物（↵ 复制；角色 ↵ 进入工作台）"></div><div id="aB" style="flex:1;overflow:hidden"></div></div>';
+  const inp=v.querySelector('input'),body=v.querySelector('#aB');let mode='home',gate=null,role=null;
+  const home=()=>{mode='home';body.innerHTML=`<div class="split"><div class="pane">${matrixHTML({sel:gate?'g'+gate:''})}</div><div class="side">${gate?gateHTML(ST[gate]):'<p class="meta">点列底的门看门标准；点角色名进入工作台。</p>'}</div></div>`};
+  const openRole=id=>{mode='role';role=RO[id];Workbench(body,role,()=>{home();inp.focus()})};
+  const openSearch=()=>{mode='search';const s=SearchUI(body,{onEnter:it=>{if(it.k==='r'){openRole(it.x.id);return true}if(it.k==='s'){gate=it.x.id;home();return true}},onEsc:()=>{home();inp.focus()}});
+    const si=body.querySelector('input');si.value=inp.value;si.dispatchEvent(new Event('input'));body.querySelector('div').style.display='none';body.querySelector('.ld').style.height='100%';
+    inp.oninput=()=>{si.value=inp.value;si.dispatchEvent(new Event('input'))};
+    inp.onkeydown=e=>{if(e.key==='Escape'){inp.value='';logEv('back');home();e.preventDefault()}else if(['ArrowDown','ArrowUp','Enter'].includes(e.key)){si.dispatchEvent(new KeyboardEvent('keydown',{key:e.key}));e.preventDefault()}}};
+  inp.addEventListener('focus',()=>{if(mode!=='search'&&inp.value)openSearch()});
+  inp.addEventListener('input',()=>{if(mode!=='search')openSearch()});
+  body.addEventListener('click',e=>{const g=e.target.closest('[data-gate]');if(g){gate=g.dataset.gate;home();return}
+    const cg=e.target.closest('[data-copygate]');if(cg){copy('s',ST[cg.dataset.copygate]);return}
+    const r=e.target.closest('td.rn[data-role]');if(r)openRole(r.dataset.role)});
+  home();setTimeout(()=>inp.focus(),0);
+}},
+B:{name:'纯搜索',bet:'取用就是全部',render(v){const s=SearchUI(v,{});setTimeout(s.focus,0)}},
+C:{name:'组织图首页',bet:'从格子取用',render(v){
+  let sel=null;
+  const side=()=>{if(!sel)return'<p class="meta">点任意格子：右边列出这个角色的提示词，以及这一阶段的门。点门行直接看门标准。</p>';
+    if(sel.gate)return gateHTML(ST[sel.gate]);
+    const r=RO[sel.r],s=ST[sel.s],ps=rolePrompts(r);
+    return `<h2 style="font-size:18px;margin:0">${esc(rname(r.id))} · ${esc(s.name)}</h2><div class="meta">${esc(raci(r.id,s.id)||'无人分工')}</div>
+    <button data-sys="${r.id}">复制系统提示词</button>
+    ${[...STEPS,'未分环节'].map(st=>{const L=ps.filter(p=>(p.step||'未分环节')===st);return L.length?`<div class="grp">${esc(st)}</div>`+L.map(p=>`<div class="mini" data-p="${p.id}">${esc(p.name)}</div>`).join(''):''}).join('')||'<div class="gapbox">这个角色还没有提示词</div>'}
+    <div class="grp">本阶段的门</div><div class="gate" data-copygate="${s.id}">${esc(s.autonomy)} · ${esc(rname(s.keeper))}：${esc(s.must.slice(0,80))}…<br><b>点击复制门标准</b></div>`};
+  const draw=()=>{v.innerHTML=`<div class="split"><div class="pane">${matrixHTML({sel:sel?(sel.gate?'g'+sel.gate:sel.r+sel.s):''})}</div><div class="side">${side()}</div></div>`};
+  v.onclick=e=>{const p=e.target.closest('[data-p]');if(p){copy('p',P[p.dataset.p]);return}
+    const sy=e.target.closest('[data-sys]');if(sy){copy('r',RO[sy.dataset.sys]);return}
+    const cg=e.target.closest('[data-copygate]');if(cg){copy('s',ST[cg.dataset.copygate]);return}
+    const g=e.target.closest('[data-gate]');if(g){sel={gate:g.dataset.gate};draw();return}
+    const td=e.target.closest('td[data-stage]');if(td&&!td.classList.contains('x')){sel={r:td.dataset.role,s:td.dataset.stage};draw();return}
+    const rn=e.target.closest('td.rn[data-role]');if(rn){const s=STAGES.find(s=>raci(rn.dataset.role,s.id));if(s){sel={r:rn.dataset.role,s:s.id};draw()}}};
+  draw();
+}},
+D:{name:'角色优先',bet:'先选“我现在是谁”',render(v){
+  let ri=0,f='';
+  const roles=()=>DATA.roles.filter(ok).filter(r=>r.prompts.length||r.sys).filter(r=>!f||r.name.includes(f));
+  const list=()=>{const R=roles();ri=Math.min(ri,Math.max(R.length-1,0));
+    v.innerHTML=`<div style="padding:12px 14px 0"><input class="q" placeholder="输入角色名筛选，↑↓←→ 选，↵ 进入" value="${esc(f)}"></div><div class="cards">${R.map((r,i)=>`<button class="card${i===ri?' on':''}" data-i="${i}"><b>${esc(r.name)}</b><span>${esc(r.pos.slice(0,40))}</span><br><span>${rolePrompts(r).length} 条提示词${r.sys?' · 有系统提示词':''}</span></button>`).join('')||'<div class="empty">没有匹配的角色</div>'}</div>`;
+    const inp=v.querySelector('input');inp.focus();inp.setSelectionRange(f.length,f.length);
+    inp.oninput=()=>{f=inp.value.trim();ri=0;list()};
+    inp.onkeydown=e=>{const n=roles().length;if(['ArrowRight','ArrowDown'].includes(e.key)&&!(e.key==='ArrowRight'&&inp.selectionStart<inp.value.length)){ri=Math.min(ri+1,n-1);list();e.preventDefault()}
+      else if(['ArrowLeft','ArrowUp'].includes(e.key)&&!(e.key==='ArrowLeft'&&inp.selectionStart>0)){ri=Math.max(ri-1,0);list();e.preventDefault()}
+      else if(e.key==='Enter'){const r=roles()[ri];if(r)open(r)}};
+    v.querySelectorAll('.card').forEach(b=>b.onclick=()=>{ri=+b.dataset.i;open(roles()[ri])})};
+  const open=r=>Workbench(v,r,list);
+  list();
+}},
+E:{name:'阶段流水线',bet:'从“现在走到哪一步”出发',render(v){
+  v.innerHTML=`<div class="pipe">${STAGES.map(s=>{const Rr=DATA.roles.filter(r=>raci(r.id,s.id)==='主责').filter(ok);const ps=[...new Map(Rr.flatMap(rolePrompts).map(p=>[p.id,p])).values()];
+    return `<section class="stg"><h3>${s.order}. ${esc(s.name)}</h3>
+    <div class="meta" style="margin:0">主责：${esc(Rr.map(r=>rname(r.id)).join('、')||'无')}</div>
+    <div><div class="grp" style="margin:4px 0">交付物</div>${s.deliv.map(d=>`<div class="mini" data-d="${d}">${esc(DE[d].name)}</div>`).join('')}</div>
+    <div><div class="grp" style="margin:4px 0">主责角色</div>${Rr.map(r=>`<div class="mini" data-sys="${r.id}">${esc(rname(r.id))} · 系统提示词</div>`).join('')||'<div class="gapbox">无人主责</div>'}</div>
+    <div><div class="grp" style="margin:4px 0">可用提示词</div>${ps.map(p=>`<div class="mini" data-p="${p.id}">${esc(p.name)}</div>`).join('')||'<div class="gapbox">还没有提示词</div>'}</div>
+    <div class="gate" data-copygate="${s.id}" style="margin-top:auto"><b>门 · ${esc(s.autonomy)} · ${esc(rname(s.keeper))}</b><br>${esc(s.must.slice(0,90))}…<br><span class="meta">点击复制门标准</span></div></section>`}).join('')}</div>`;
+  v.onclick=e=>{const p=e.target.closest('[data-p]');if(p)return copy('p',P[p.dataset.p]);const d=e.target.closest('[data-d]');if(d)return copy('d',DE[d.dataset.d]);
+    const sy=e.target.closest('[data-sys]');if(sy)return copy('r',RO[sy.dataset.sys]);const g=e.target.closest('[data-copygate]');if(g)return copy('s',ST[g.dataset.copygate])};
+}},
+F:{name:'下一步向导',bet:'只给此刻要用的',render(v){
+  let fl=null,st=null;
+  const draw=()=>{const flows=DATA.flows.filter(ok);let h=`<div class="wiz"><h2 style="margin:0 0 4px;font-size:20px">这次做什么？</h2><div class="opts">${flows.map((f,i)=>`<button aria-pressed="${fl===f}" data-f="${i}">${i+1}. ${esc(f.name)}<br><span class="meta">${esc(f.task.slice(0,24))}</span></button>`).join('')}</div>`;
+    if(fl){h+=`<h2 style="margin:0 0 4px;font-size:20px">现在走到哪一步？</h2><div class="opts">${fl.stages.map(id=>`<button aria-pressed="${st===id}" data-s="${id}">${esc(ST[id].name)}</button>`).join('')}</div>`}
+    if(fl&&st){const s=ST[st],Rr=DATA.roles.filter(r=>['主责','协作'].includes(raci(r.id,st))).filter(ok);
+      h+=`<h2 style="margin:8px 0 4px;font-size:20px">此刻要用的</h2><div class="cols">
+      <div class="col"><h3>要交出的</h3>${s.deliv.map(d=>`<div class="mini" data-d="${d}">${esc(DE[d].name)}</div>`).join('')}<div class="gate" data-copygate="${s.id}" style="margin-top:8px"><b>出口门 · ${esc(s.autonomy)}</b><br>把关人 ${esc(rname(s.keeper))} · 点击复制门标准</div></div>
+      ${Rr.map(r=>`<div class="col"><h3>${esc(rname(r.id))} · ${esc(raci(r.id,st))}</h3><div class="mini" data-sys="${r.id}">系统提示词</div>${rolePrompts(r).filter(p=>['规划','执行','检查'].includes(p.step)).map(p=>`<div class="mini" data-p="${p.id}">${esc(p.name)} <span class="tag">${esc(p.step)}</span></div>`).join('')||'<div class="gapbox">没有标了环节的提示词</div>'}</div>`).join('')}</div>`}
+    v.innerHTML=h+'<p class="meta">数字键选流程模板；点任意项复制。</p></div>'};
+  v.onclick=e=>{const f=e.target.closest('[data-f]');if(f){fl=DATA.flows.filter(ok)[+f.dataset.f];st=fl.stages[0];return draw()}
+    const s=e.target.closest('[data-s]');if(s){st=s.dataset.s;return draw()}
+    const p=e.target.closest('[data-p]');if(p)return copy('p',P[p.dataset.p]);const d=e.target.closest('[data-d]');if(d)return copy('d',DE[d.dataset.d]);
+    const sy=e.target.closest('[data-sys]');if(sy)return copy('r',RO[sy.dataset.sys]);const g=e.target.closest('[data-copygate]');if(g)return copy('s',ST[g.dataset.copygate])};
+  v.onkeydown=e=>{const n=+e.key;const flows=DATA.flows.filter(ok);if(n>=1&&n<=flows.length){fl=flows[n-1];st=fl.stages[0];draw()}};
+  v.tabIndex=0;draw();setTimeout(()=>v.focus(),0);
+}},
+G:{name:'置顶托盘',bet:'取用集中在少数几条',render(v){
+  let q='',sel=0;
+  const slots=()=>{const cnt={};LOG.events.forEach(e=>{if(e.type==='copy'&&e.k==='p')cnt[e.id]=(cnt[e.id]||0)+1});
+    const ids=[...LOG.pins,...Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]),...DATA.prompts.filter(p=>p.enabled==='已启用').map(p=>p.id)];
+    return [...new Set(ids)].map(i=>P[i]).filter(Boolean).filter(ok).slice(0,10)};
+  const items=()=>q?search(q,['p']).map(it=>it.x).slice(0,30):slots();
+  const draw=()=>{const L=items();sel=Math.min(sel,Math.max(L.length-1,0));
+    v.innerHTML=`<div class="tray"><input class="q" placeholder="空着时按 1–9、0 直接复制；输入可搜，Tab 置顶或取消置顶" value="${esc(q)}">
+    <div style="margin-top:8px">${L.map((p,i)=>`<div class="slot${i===sel?' on':''}" data-i="${i}"><kbd>${q?'':(i+1)%10}</kbd><span>${esc(p.name)}<br><span class="meta" style="margin:0">${esc(p.when||p.owner||'')}</span></span><span class="meta">${LOG.pins.includes(p.id)?'已置顶':''}</span></div>`).join('')||'<div class="empty">没有找到</div>'}</div>
+    <p class="meta">托盘只放 10 条：先置顶的，再按你的复制次数。其余去 Notion。</p></div>`;
+    const inp=v.querySelector('input');inp.focus();inp.setSelectionRange(q.length,q.length);
+    inp.oninput=()=>{q=inp.value.trim();sel=0;draw();const qq=q;clearTimeout(draw.m);draw.m=setTimeout(()=>{if(qq&&!items().length)logEv('miss',{q:qq})},900)};
+    inp.onkeydown=e=>{const L2=items();
+      if(!q&&/^[0-9]$/.test(e.key)){const k=e.key==='0'?9:+e.key-1;if(L2[k])copy('p',L2[k]);e.preventDefault()}
+      else if(e.key==='ArrowDown'){sel=Math.min(sel+1,L2.length-1);draw();e.preventDefault()}
+      else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);draw();e.preventDefault()}
+      else if(e.key==='Enter'&&L2[sel]){copy('p',L2[sel]);e.preventDefault()}
+      else if(e.key==='Tab'&&L2[sel]){const id=L2[sel].id;LOG.pins=LOG.pins.includes(id)?LOG.pins.filter(x=>x!==id):[id,...LOG.pins];save();toast(LOG.pins.includes(id)?'已置顶':'已取消置顶');draw();e.preventDefault()}
+      else if(e.key==='Escape'){if(q){q='';draw()}logEv('back')}};
+    v.querySelectorAll('.slot').forEach(s=>s.onclick=()=>{sel=+s.dataset.i;copy('p',items()[sel])})};
+  draw();
+}},
+H:{name:'一页文档',bet:'基线：静态页 + ⌘F',render(v){
+  const linked=new Set(DATA.roles.flatMap(r=>r.prompts));
+  const pr=p=>`<div class="dp"><div><b>${esc(p.name)}</b>${p.enabled!=='已启用'?'<span class="tag">未启用</span>':''}<p>${esc(p.when||p.body.slice(0,80))}</p></div><button data-p="${p.id}">复制</button></div>`;
+  let h=`<div class="doc"><nav class="toc"><a href="#h-stages">阶段与门</a><a href="#h-roles">角色</a><a href="#h-opa">组织过程资产</a><a href="#h-other">其他提示词</a><span class="meta">用浏览器的 ⌘F 查找</span></nav>`;
+  h+=`<h2 id="h-stages">阶段与门</h2>`+STAGES.map(s=>`<h3>${s.order}. ${esc(s.name)}</h3><p class="meta">交付物：${esc(s.deliv.map(d=>DE[d].name).join('、'))} · 主责：${esc(DATA.roles.filter(r=>raci(r.id,s.id)==='主责').map(r=>rname(r.id)).join('、'))} · 门：${esc(s.autonomy)}，把关人 ${esc(rname(s.keeper))}</p><p style="font-size:14px">必须满足：${esc(s.must)}</p><button data-copygate="${s.id}">复制门标准</button>`).join('');
+  h+=`<h2 id="h-roles">角色</h2>`+DATA.roles.filter(ok).filter(r=>r.prompts.length||r.sys).map(r=>`<h3>${esc(r.name)}</h3><p class="meta">${esc(r.pos)}</p>${r.sys?`<div class="dp"><div><b>系统提示词</b></div><button data-sys="${r.id}">复制</button></div>`:''}${rolePrompts(r).map(pr).join('')}`).join('');
+  h+=`<h2 id="h-opa">组织过程资产</h2>`+OPA().map(pr).join('');
+  h+=`<h2 id="h-other">其他提示词</h2>`+DATA.prompts.filter(ok).filter(p=>!linked.has(p.id)&&!p.opa).map(pr).join('')+'</div>';
+  v.innerHTML=h;
+  v.onclick=e=>{const p=e.target.closest('[data-p]');if(p)return copy('p',P[p.dataset.p]);const sy=e.target.closest('[data-sys]');if(sy)return copy('r',RO[sy.dataset.sys]);const g=e.target.closest('[data-copygate]');if(g)return copy('s',ST[g.dataset.copygate])};
+}}
+};
+const KEYS=Object.keys(PROTOS);
+
+/* ---------- shell ---------- */
+function show(k){
+  cur=k;try{localStorage.setItem(LK+'.cur',k)}catch(e){}
+  if(location.hash!=='#'+k.toLowerCase())history.replaceState(null,'','#'+k.toLowerCase());
+  $('#tabs').innerHTML=KEYS.map((x,i)=>`<button aria-pressed="${x===k}" data-k="${x}" title="${esc(PROTOS[x].bet)}">${i+1} ${x} ${esc(PROTOS[x].name)}</button>`).join('');
+  $('#main').innerHTML='<div class="view" id="v"></div>';
+  $('#hint').textContent=`${k}：${PROTOS[k].bet}`;
+  PROTOS[k].render($('#v'));mark();logEv('open');
+}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)show(b.dataset.k)});
+addEventListener('keydown',e=>{if(e.altKey&&/^Digit[1-8]$/.test(e.code)){show(KEYS[+e.code.slice(5)-1]);e.preventDefault()}
+  if(e.key==='Escape'&&$('#ov').classList.contains('show'))$('#ov').classList.remove('show')});
+$('#onlyOn').addEventListener('change',e=>{onlyOn=e.target.checked;show(cur)});
+
+/* ---------- record & rating ---------- */
+const med=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+function stats(k){const E=LOG.events.filter(e=>e.p===k);const c=E.filter(e=>e.type==='copy');
+  return{opens:E.filter(e=>e.type==='open').length,copies:c.length,med:med(c.map(e=>e.ms)),miss:E.filter(e=>e.type==='miss').length,back:E.filter(e=>e.type==='back').length,rate:LOG.ratings[k]||0}}
+function verdict(s){const why=[];if(s.med!=null&&s.med>8000)why.push('中位 > 8 秒');if(s.copies<3)why.push('复制 < 3 次');if(s.rate&&s.rate<=2)why.push('打分 ≤ 2');if(!s.rate)why.push('未打分');return why}
+function record(){
+  const rows=KEYS.map(k=>{const s=stats(k),w=verdict(s);return`<tr><td><b>${k}</b> ${esc(PROTOS[k].name)}</td><td class="n">${s.opens}</td><td class="n">${s.copies}</td><td class="n">${s.med==null?'—':(s.med/1000).toFixed(1)+' 秒'}</td><td class="n">${s.miss}</td><td class="n">${s.back}</td>
+    <td class="rate">${[1,2,3,4,5].map(n=>`<button aria-pressed="${s.rate===n}" data-rk="${k}" data-rn="${n}">${n}</button>`).join('')}</td><td class="${w.filter(x=>x!=='未打分').length?'out':'keep'}">${w.length?esc(w.join('；')):'过'}</td></tr>`}).join('');
+  $('#panel').innerHTML=`<h2 style="margin:0 0 4px;font-size:20px">第 1 步记录（本浏览器）</h2>
+  <p class="meta">淘汰线：打开到复制的中位时间 &gt; 8 秒，或当主力时复制 &lt; 3 次，或你打分 ≤ 2（满分 5）。剩下的按打分留前 4。打开到复制 = 从切到这个原型或回到这个窗口算起。</p>
+  <div style="overflow-x:auto"><table class="rec"><thead><tr><th>原型</th><th>打开</th><th>复制</th><th>中位用时</th><th>搜不到</th><th>回退</th><th>明天还想用吗（1–5）</th><th>当前判定（一天结束时看）</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="acts"><button id="cpLog">复制全部记录（发给 Claude 汇总）</button><button id="clrLog">清空记录</button><button id="closeP">关闭（Esc）</button></div>`;
+  $('#ov').classList.add('show');
+}
+$('#recBtn').onclick=record;
+$('#panel').addEventListener('click',e=>{const r=e.target.closest('[data-rk]');if(r){LOG.ratings[r.dataset.rk]=+r.dataset.rn;save();record();return}
+  if(e.target.id==='closeP')$('#ov').classList.remove('show');
+  if(e.target.id==='cpLog'){const t=JSON.stringify({summary:Object.fromEntries(KEYS.map(k=>[k,stats(k)])),events:LOG.events,ratings:LOG.ratings});
+    try{navigator.clipboard.writeText(t).then(()=>toast('记录已复制'),()=>fallback(t,()=>toast('记录已复制')))}catch(_){fallback(t,()=>toast('记录已复制'))}}
+  if(e.target.id==='clrLog'){if(e.target.dataset.sure){LOG.events=[];LOG.ratings={};save();record()}else{e.target.dataset.sure=1;e.target.textContent='再点一次确认清空'}}});
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')$('#ov').classList.remove('show')});
+
+let start=(location.hash||'').slice(1).toUpperCase();
+if(!KEYS.includes(start)){try{start=localStorage.getItem(LK+'.cur')}catch(e){}}
+show(KEYS.includes(start)?start:'A');
+addEventListener('hashchange',()=>{const k=location.hash.slice(1).toUpperCase();if(KEYS.includes(k)&&k!==cur)show(k)});
+}
+</script>
+</body>
+</html>
